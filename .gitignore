@@ -7,3 +7,4 @@ apps/central-server/data/
 apps/central-server/dist/
 apps/central-server/.env
 apps/web/dist/
+apps/server/data/

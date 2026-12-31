@@ -1,2 +1,9 @@
+# The old apps (web, local-server, central-server) are not members. They install
+# with npm from their own lock files until Part 26 removes them.
 packages:
-  - 'apps/*'
+  - "packages/*"
+  - "apps/server"
+
+# Its compiled files for Windows, Linux and Mac ship inside the package.
+ignoredBuiltDependencies:
+  - better-sqlite3

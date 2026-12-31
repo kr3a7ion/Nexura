@@ -1,0 +1,13 @@
+{
+  "name": "HadaDesk",
+  "formerNames": ["Nexura"],
+  "product": "Hotel Suite",
+  "tagline": "One suite for the whole hotel.",
+  "slug": "hadadesk",
+  "serviceDisplayName": "HadaDesk Hotel Server",
+  "certificateName": "HadaDesk Hotel Certificate",
+  "localHost": "hotel.hadadesk.internal",
+  "centralUrl": "",
+  "guestDomain": "",
+  "support": ""
+}

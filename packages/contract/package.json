@@ -1,0 +1,14 @@
+{
+  "name": "@hms/contract",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./brand": "./brand/brand.ts",
+    "./money": "./money/money.ts",
+    "./errors": "./errors.ts",
+    "./health": "./health.ts"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}
