@@ -16,10 +16,15 @@ const WIDER = {
   "people.makeResetCode": "self",
   "people.me": "self",
   "settings.hotel": "everyone",
+  "property.roomTypes": "everyone", // room numbers and types are on nearly every screen
+  "property.rooms": "everyone",
+  "property.taxes": "everyone", // the VAT rate is printed on every bill
+  hotel: "everyone",
+  rooms: "everyone",
 } as Record<string, string>;
 
 test("every command, read and topic is for screens that exist, or is on the short list of wider ones", () => {
-  const all = [...commands, ...reads, ...Object.entries(TOPICS).filter(([name]) => name !== "hotel").map(([name, screens]) => ({ name, screens }))];
+  const all = [...commands, ...reads, ...Object.entries(TOPICS).map(([name, screens]) => ({ name, screens }))];
   assert.ok(all.length > 25, "the lists were found");
   for (const { name, screens } of all) {
     if (typeof screens === "string") assert.equal(screens, WIDER[name], name);

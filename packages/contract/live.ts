@@ -7,6 +7,13 @@ export const TOPICS: Readonly<Record<string, Audience>> = {
   staff: ["staff-directory", "user-management", "department-levels"],
   roles: ["settings-roles", "user-management", "staff-directory"],
   devices: ["device-management"],
+  rooms: "everyone",
+  rates: ["rate-management", "rate-calendar", "new-reservation", "walk-in", "check-in", "group-bookings", "reservation-grid", "room-types"],
+  // Counts of free rooms. A screen also loads them again when the working day changes.
+  nights: [
+    "availability-board", "rate-calendar", "reservation-grid", "new-reservation", "walk-in", "group-bookings", "waitlist",
+    "dashboard-mgmt", "room-types", "rp-occupancy", "work-orders", "room-assignment", "hk-board",
+  ],
 };
 
 /**

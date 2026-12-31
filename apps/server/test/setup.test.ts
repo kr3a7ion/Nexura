@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { start } from "@hms/contract/setup/setup";
 import { test } from "vitest";
+import { addNights } from "../src/kernel/nights.ts";
 import { Browser, openHotel, OWNER } from "./hotel.ts";
 import { tempDir } from "./tempDir.ts";
 import { quickParts } from "./testParts.ts";
@@ -17,16 +18,83 @@ test("setup from an empty server to a hotel that staff sign in to", async () => 
   assert.ok(resetCode);
   const me = (await owner.read("people/me")).body;
   assert.deepEqual([me.role, me.mustChange, me.isOwner], ["MGT", false, true], "the owner is signed in at once");
-  assert.equal(await owner.refused("setup.finish"), "NOT_READY");
+  const why = async () => (await owner.send("setup.finish")).body.error.message;
+  assert.equal(await why(), "Enter the hotel's name and address first.");
 
-  const { version } = await owner.do("settings.setHotelName", { version: 1, name: "Palm View Lodge" });
-  await owner.do("setup.setDepartments", { version, departments: ["front-office", "housekeeping"] });
+  let { version } = await owner.do("settings.setHotelName", { version: 1, name: "Palm View Lodge" });
+  const details = { address: "12 Marina Road, Lagos", checkInTime: "13:00" };
+  ({ version } = await owner.do("settings.setHotelDetails", { version, details }));
+  assert.equal(await why(), "Choose the business date first.");
+  const { workingDay } = (await owner.read("settings/hotel")).body;
+  ({ version } = await owner.do("setup.setBusinessDate", { version, businessDate: workingDay }));
+  assert.equal(await why(), "Add the hotel's rooms first.");
+  await owner.do("setup.setRooms", { types: [{ name: "Standard", priceKobo: 3_500_000, rooms: ["101", "102"] }] });
+  ({ version } = await owner.do("setup.setDepartments", { version, departments: ["front-office", "housekeeping"] }));
   await owner.do("people.createUser", { name: "Samuel Okoro", username: "sam", role: "HK" });
   await owner.do("setup.finish");
   const { body } = await new Browser(server).read("setup/start");
   assert.deepEqual([body.hotelName, body.hasOwner, body.isSetUp], ["Palm View Lodge", true, true]);
+
   assert.equal(await owner.refused("setup.finish"), "ALREADY_SET_UP");
-  assert.deepEqual((await owner.read("settings/hotel")).body, { name: "Palm View Lodge", version: 4 });
+  assert.equal(await owner.refused("setup.setBusinessDate", { version: version + 1, businessDate: workingDay }), "ALREADY_SET_UP");
+  assert.equal(await owner.refused("setup.setRooms", { types: [{ name: "X", priceKobo: 100, rooms: ["1"] }] }), "ALREADY_SET_UP");
+  const saved = (await owner.read("settings/hotel")).body;
+  assert.deepEqual([saved.name, saved.version, saved.businessDate], ["Palm View Lodge", version + 1, workingDay]);
+  assert.deepEqual([saved.details.address, saved.details.checkInTime, saved.details.checkOutTime], ["12 Marina Road, Lagos", "13:00", "11:00"]);
+});
+
+test("the rooms step can be done again, and then replaces everything", async () => {
+  const { owner } = await openHotel();
+  const type = (name: string, ...rooms: string[]) => ({ name, priceKobo: 3_500_000, rooms });
+  const refused = async (...types: object[]) => (await owner.send("setup.setRooms", { types })).body.error.message;
+  assert.equal(await refused(), "Add at least one room type.");
+  assert.equal(await refused(type("Standard")), "Add at least one room to every type.");
+  assert.equal(await refused(type("Standard", "101"), type("standard", "102")), "There is already a room type called standard.");
+  assert.equal(await refused(type("Standard", "101"), type("Deluxe", "101")), "Room 101 is already on the list.");
+  assert.equal(await refused({ ...type("Standard", "101"), priceKobo: 0 }), "Enter a price of at least ₦1.");
+
+  await owner.do("setup.setRooms", { types: [type("Standard", "101"), type("Suite", "501")] });
+  await owner.do("setup.setRooms", { types: [type("Deluxe", "a1", "101")] });
+  const types = (await owner.read("property/roomTypes")).body.items;
+  assert.deepEqual(types.map(({ name, rooms }: any) => [name, rooms]), [["Deluxe", 2]]);
+  const plans = (await owner.read("property/ratePlans")).body.items;
+  assert.deepEqual(plans.map(({ name, roomTypeIds }: any) => [name, roomTypeIds]), [["Standard Rate", [types[0].id]]]);
+});
+
+test("the business date is a real day in the last month, or tomorrow", async () => {
+  const { owner } = await openHotel();
+  const { workingDay } = (await owner.read("settings/hotel")).body;
+  const set = async (businessDate: string) => (await owner.send("setup.setBusinessDate", { version: 1, businessDate })).body.error?.code;
+  assert.equal(await set(addNights(workingDay, -40)), "WRONG_DAY");
+  assert.equal(await set(addNights(workingDay, 3)), "WRONG_DAY");
+  assert.equal(await set("2026-02-30"), "INVALID_INPUT");
+  assert.equal(await set(addNights(workingDay, -20)), undefined);
+  assert.equal((await owner.read("settings/hotel")).body.workingDay, workingDay, "the hotel works today, also with old books");
+});
+
+test("details, terms and extras: checked, saved whole, and each change in the audit log", async () => {
+  const { owner, server } = await openHotel();
+  const wrong = async (details: object) => (await owner.send("settings.setHotelDetails", { version: 1, details })).body.error.message;
+  assert.match(await wrong({ bankAccountNo: "123" }), /10-digit/);
+  assert.match(await wrong({ email: "nobody" }), /Enter an email/);
+  assert.match(await wrong({ phone: "12 34" }), /Enter a phone number/);
+  assert.match(await wrong({ tin: "tin" }), /Enter the tax number/);
+  assert.match(await wrong({ checkInTime: "2 pm" }), /HH:MM/);
+  await owner.do("settings.setHotelDetails", { version: 1, details: { tin: "12345678-0001", phone: "0803 123 4567", bankAccountNo: "0123456789" } });
+
+  const terms = (await owner.read("settings/hotel")).body.bookingPolicy;
+  assert.deepEqual(terms, { depositNights: 1, walkInFull: true, freeHours: 48, cancelPct: 50, noShowPct: 100, earlyPct: 50 });
+  assert.equal(await owner.refused("settings.setBookingPolicy", { version: 2, policy: { ...terms, depositNights: 8 } }), "INVALID_INPUT");
+  await owner.do("settings.setBookingPolicy", { version: 2, policy: { ...terms, earlyPct: 25 } });
+  assert.equal(await owner.refused("settings.setBookingPolicy", { version: 2, policy: terms }), "CHANGED");
+
+  const extras = [{ name: "Breakfast", priceKobo: 450_000, per: "night" }, { name: "Extra pillows", priceKobo: 0, per: "stay" }];
+  assert.equal(await owner.refused("settings.setExtras", { version: 3, extras: [...extras, { ...extras[0], name: "breakfast" }] }), "LISTED_TWICE");
+  await owner.do("settings.setExtras", { version: 3, extras });
+  const saved = (await owner.read("settings/hotel")).body;
+  assert.deepEqual([saved.extras, saved.bookingPolicy.earlyPct, saved.details.tin], [extras, 25, "12345678-0001"]);
+  const line = server.db.prepare("SELECT before, after FROM audit_log WHERE command = 'settings.setBookingPolicy'").get() as { before: string; after: string };
+  assert.deepEqual([line.before, line.after].map((text) => JSON.parse(text).bookingPolicy.earlyPct), [50, 25]);
 });
 
 test("of twenty people who claim a new server at once, one becomes its owner", async () => {

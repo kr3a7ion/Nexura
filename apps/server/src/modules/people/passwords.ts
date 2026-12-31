@@ -1,11 +1,12 @@
 import crypto from "node:crypto";
 import { Secret } from "@hms/contract/secret";
 import { hash, verify, type Options } from "@node-rs/argon2";
+import { refusal } from "../../runner/refusal.ts";
 
 /** OWASP's advice for Argon2id, the kind this library uses unless told otherwise. */
 const STRENGTH: Options = { memoryCost: 19_456, timeCost: 2, parallelism: 1 };
-/** Each check takes 19 MB while it runs. More people than this do not sign in at one moment. */
-const MOST_AT_ONCE = 30;
+/** Each one takes 19 MB while it runs. More people than this do not sign in at one moment. */
+export const MOST_AT_ONCE = 30;
 
 /** Without letters and digits that look alike. */
 const ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
@@ -37,8 +38,9 @@ export function weakness(password: Secret, username: string): string | null {
   return null;
 }
 
+/** Making and checking hashes is refused with BUSY while too many are under way. */
 export interface Passwords {
-  /** True when so many are being checked that another must wait. */
+  /** True when the next one would be refused. */
   isBusy(): boolean;
   hash(text: Secret): Promise<string>;
   /** Without a hash it works just as long and says no, so the time does not tell who exists. */
@@ -49,6 +51,7 @@ export interface Passwords {
 export function createPasswords(strength: Options = STRENGTH): Passwords {
   let working = 0;
   async function counted<T>(work: () => Promise<T>): Promise<T> {
+    if (working >= MOST_AT_ONCE) throw refusal("BUSY", "The server is busy. Try again in a moment.");
     working++;
     try {
       return await work();

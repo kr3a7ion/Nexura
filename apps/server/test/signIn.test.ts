@@ -7,6 +7,7 @@ import { expect, test } from "vitest";
 import { tidy } from "../src/jobs/tidy.ts";
 import { createPasswords, type Passwords } from "../src/modules/people/passwords.ts";
 import { createParts } from "../src/parts.ts";
+import { refusal } from "../src/runner/refusal.ts";
 import { Browser, openHotel, OWNER } from "./hotel.ts";
 import { tempDir } from "./tempDir.ts";
 import { quickParts, quickPasswords, waits } from "./testParts.ts";
@@ -195,6 +196,12 @@ test("too many people at once are told to wait, and lose no try", async () => {
   assert.equal(passwords.isBusy(), true);
   assert.deepEqual(new Set(await Promise.all(checks)), new Set([false]));
   assert.equal(passwords.isBusy(), false);
+
+  // Busy only once the sign-in has begun: the try is given back.
+  const full: Passwords = { ...passwords, matches: async () => { throw refusal("BUSY", "Busy."); } };
+  const late = await startTestServer(server.dataDir, createParts(full, async () => {}));
+  for (let i = 0; i < 6; i++) assert.equal((await new Browser(late).signIn(OWNER.username, "x")).body.error.code, "BUSY");
+  assert.equal(late.db.prepare("SELECT sum(fails) FROM sign_in_failures").pluck().get(), 0);
 });
 
 test("no hashing happens while the hotel's records are locked for writing", async () => {

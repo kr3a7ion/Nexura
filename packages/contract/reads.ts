@@ -1,8 +1,15 @@
 import { devices } from "./it/devices.ts";
 import { me, roles, staff } from "./people/reads.ts";
+import { availability, closures } from "./property/closures.ts";
+import { quote, rateCalendar, ratePlans } from "./property/rates.ts";
+import { rooms, roomTypes } from "./property/roomTypes.ts";
+import { taxes } from "./property/tax.ts";
 import type { Read } from "./read.ts";
 import { hotel } from "./settings/hotel.ts";
 import { start } from "./setup/setup.ts";
 
 /** Everything a screen can read, apart from the live stream and the server's health. */
-export const reads: readonly Read[] = [start, me, staff, roles, devices, hotel];
+export const reads: readonly Read[] = [
+  start, me, staff, roles, devices, hotel,
+  roomTypes, rooms, ratePlans, rateCalendar, quote, availability, closures, taxes,
+];
