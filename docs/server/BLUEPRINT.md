@@ -2,7 +2,7 @@
 
 Status: draft 3, agreed by architect and reviewer, 31 December 2026. Gideon settled the product name, HadaDesk, the same day.
 
-This is a design. No application code has been written for it. **Building starts once Gideon has been shown it.**
+This is a design. Gideon has seen it, and building has started with Part 1. The same day he decided that each desk may use a signing tablet or a signature pad (section 10.4).
 
 The software is called **HadaDesk**. Its old name, Nexura, is used by another hospitality business; it appears below only as part of an existing repository or path. Each hotel keeps its own name on its papers and screens. "The product" means HadaDesk. Section 3.3 explains how the name is kept in one place.
 
@@ -48,7 +48,7 @@ The software is called **HadaDesk**. Its old name, Nexura, is used by another ho
 | Lost PC | Restore on any PC with a printed rescue code. A dead disk loses at most 15 minutes; a stolen PC, an hour if it was online. Central lists payments that need typing in again. |
 | Many hotels | The hotel owns its records; central owns licences. No record has two writers. |
 | Door locks offline | Check-in never waits for a lock. Codes are fetched in advance for the coming nights. |
-| Signature | A 10 to 11 inch tablet with a pen, about ₦774,000. The guest reads the whole card before signing. A USB pad is the fallback, and paper always works. |
+| Signature | Each desk chooses: a tablet, a USB signature pad, or its own screen. The choice can change at any time, and old signatures stay as they are. Paper always works. Our advice is to buy a tablet first (about ₦774,000), because the guest can read the whole card on it. |
 | Moving the screens | One department at a time. Departments not yet connected are hidden, so real and sample records never mix. |
 | Size | 26 parts, about 50 pull requests. The front desk works on real records after Part 9. |
 
@@ -59,6 +59,7 @@ flowchart LR
   subgraph Hotel["Hotel network (works with no internet)"]
     Desk["Desk PCs and managers<br/>web app"]
     Tab["Signing tablet"]
+    Pad["Signature pad"]
     App["Android app<br/>(later)"]
     subgraph PC["Hotel server PC, on a UPS"]
       API["Hotel server<br/>(Windows service)"]
@@ -82,6 +83,7 @@ flowchart LR
   Jobs --- DB
   Jobs --> Disk2
   Desk --- Enc
+  Pad ---|USB| Desk
   Jobs -->|outbox, when online| CAPI
   CAPI --- PG
   Jobs --> Files
@@ -394,9 +396,25 @@ Clock times are stored in UTC and shown in `Africa/Lagos` by default. The old se
 **Holding a room and charging for it are separate.** A guest who pays for tonight and leaves at 3 p.m. still owes the night (`charge = posted`), but the room can be sold again (`occupies = false`).
 
 - **The same room twice** is impossible. A unique index on `(room_id, night)` covers rows where `occupies` is true and a room is given.
-- **Too many of a type** is stopped by counting, inside the write lock, for every night: rooms of the type, minus rooms closed that night, minus occupying rows, minus rooms still held for groups. This is `nightOf` (`UI/mock/hotel.ts:39`) in SQL, with one change: **the count may go below zero**, and the screens then say "2 over". Today it stops at 0, which makes an oversold night look merely full.
+- **Too many of a type** is stopped by counting, inside the write lock, for every night: rooms of the type, minus rooms closed that night, minus occupying rows, minus rooms still held for groups (defined below). This is `nightOf` (`UI/mock/hotel.ts:39`) in SQL, with one change: **the count may go below zero**, and the screens then say "2 over". Today it stops at 0, which makes an oversold night look merely full.
 - Every night is checked before any row is written. Overbooking is not offered.
 - A walk-in is checked against the type count as well as the chosen room. Today only the room is checked (`UI/mock/hotel.ts:95`), so the last Deluxe could go to a walk-in while a Deluxe booking has no room yet.
+
+**What "held" means.** `group_rooms.held` is the number of rooms promised to a group, of one type on one night, **including rooms already picked up**. The front end's `rooms` means the same (`UI/mock/groups.ts:79`). Two more numbers are worked out and never stored:
+
+- *Picked up*: rows in `room_nights` with this group's `group_id`, this type and night, and `occupies` true.
+- *Still held*: `held` − picked up, but never below 0. **After a release it is 0**, whatever `held` says.
+
+Only *still held* goes into the count above. The picked-up rooms are already counted as occupying rows. For 10 Deluxe rooms, none closed and no other bookings:
+
+| Step | `held` | Picked up | Still held | Free to sell |
+|---|---|---|---|---|
+| Hold 5 | 5 | 0 | 5 | 10 − 0 − 5 = **5** |
+| Pick up 2 | 5 | 2 | 3 | 10 − 2 − 3 = **5** |
+| Release | 5 | 2 | 0 | 10 − 2 − 0 = **8** |
+| One picked-up guest cancels | 5 | 1 | 0 | 10 − 1 − 0 = **9** |
+
+The last step is why a release sets a date and does not lower `held` to 2. With `held` at 2, the cancelled room would go back to the group (2 − 1 = 1 still held) after its hold had ended. Before a release, a cancelled room does go back to the group.
 
 Two desks press "Book" together. Both ask for the write lock. The first books. The second then counts zero and gets "No Deluxe rooms are free on 24 June."
 
@@ -422,9 +440,9 @@ For every check-out and early leaving case, W means the check-out day (4.4). So 
 | Guest overstays | Still in house on D with no row. Shown as "still in room". Closing D is blocked until they check out or extend. If tonight was sold, the extension is refused and the desk moves one of the two. |
 | Turnover, same day | The old guest's last row is D−1 and the new guest's first is D, so they never clash. Check-in needs the room empty and clean. |
 | Cancel or no show | Rows from the first unused night: `dropped`, `occupies` false. The fee is an entry, not a night. |
-| Group hold | `group_rooms`: one row per type and night with the number held. No `room_nights`. |
-| Group pick-up | Insert `room_nights` with the booking's `group_id`. Still held = held − picked up, so the count does not change. A type the group does not hold is counted as an ordinary sale. |
-| Group release or cut-off | Set `held` to the number picked up. |
+| Group hold | `group_rooms`: one row per type and night. `held` is the number promised, and `released_at` is empty. No `room_nights`. |
+| Group pick-up | Insert `room_nights` with the booking's `group_id`. `held` does not change. Picked up rises by one and still held falls by one, so the count does not change. When nothing is still held for that type, or the group does not hold it, the pick-up is counted as an ordinary sale. |
+| Group release or cut-off | Set `released_at` on the group's rows. `held` stays as the record of what was promised. Still held becomes 0, so the rooms not picked up go on sale. The picked-up bookings are not touched. |
 | **Close a room** | Insert one `room_closures` row per night. A room closed "until fixed" gets rows as far ahead as the hotel takes bookings (a setting, 365 nights at first), and a daily job adds the next; reopening deletes the future ones. `closeRoom` returns the bookings it hits, and the screens list them as today (`UI/mock/roomSignals.ts:291`). Their rows stay as they are until someone gives another room. Check-in refuses the closed room. A guest already inside must be moved first, or the closure starts after they leave. |
 
 **When no single room is free for the whole stay.** 301 may be taken on Monday and 302 on Tuesday, while the count says one is free each night. If the booking names no room, the server first looks for one room free on every night. If there is none, it answers `NO_SINGLE_ROOM` with the best split, for example "301 on Tuesday, 302 on Monday". The desk may choose other dates, or accept the split. An accepted split gives each night its room at once, and the stay is marked "Moves on Tuesday". **A booking is never taken silently that cannot be roomed.** Rooms given later to other bookings can still cause this, so the assignment page lists every stay that has no single room left.
@@ -590,7 +608,7 @@ Appendix A gives every front end record file and the table it goes to. Four rule
 | Fleet | `requestVehicle, decideRequest, startTrip, endTrip, issueFuel, saveLicence, reportVehicleFault` |
 | People | `clockIn, clockOut, requestLeave, decideLeave, publishRoster, proposeShift, decideShift, handOver, takeOver` |
 | Security | `issueKeys, addCard, reportLostCard, replaceCode, cancelKey, askUnlock, decideUnlock, clearAlarm, signOutStaffKey, returnStaffKey` |
-| Signature | `pairTablet, unpairDevice, askToSign, confirmRead, cancelSigning, submitSignature, declineSigning` |
+| Signature | `setDeskSigning, pairTablet, unpairDevice, askToSign, confirmRead, cancelSigning, submitSignature, declineSigning` |
 
 The full list is one command for each writing function in `UI/mock/*.ts`. Each part in section 12 finishes its department's list.
 
@@ -820,24 +838,41 @@ So the link always comes with "Join the hotel Wi-Fi first", and the desk can do 
 
 This is my reading of commentaries and not legal advice. I did not read the full text of the Acts.
 
-### 10.4 Recommendation
+### 10.4 Decision: each desk chooses
 
-**Buy a tablet, not a pad.** A 10 to 11 inch Samsung with an S Pen, in a locked charging stand, battery limit on.
+Gideon decided that a hotel may use an Android tablet or buy a signature pad, and may switch. **Both are full, supported choices.** Each desk has one setting, **"Guests sign on"**:
 
-The reason is the guest. On the common pad they sign a small grey box and take the desk's word for what it says. On the tablet they read the card and sign the same thing the server stores. It also needs no maker's software, works through a power cut, and has other uses. It costs more: about ₦774,000 against ₦390,000 to ₦445,000 for the cheapest new Wacom.
+| Choice | Where the guest reads the card | Where the guest signs |
+|---|---|---|
+| **Tablet** | On the tablet, the whole card | On the tablet |
+| **Signature pad** | On the desk's screen, turned to the guest | On the pad |
+| **This screen** | On the desk's screen, turned to the guest | On the same screen, by touch or mouse |
 
-- **To save money:** a Tab A9+ and a finger, ₦440,000 to ₦540,000. The record is as strong; the drawing is rougher.
-- **Fallback:** Wacom STU-540 with SigCaptX, for a desk where a tablet would be stolen or the Wi-Fi is poor. The desk screen turns to the guest for reading.
-- **Always there:** the desk's own mouse or touch screen, and paper. The printed card is signed, and "signed on paper" is recorded.
-- **Buy one first.** Try it at one desk (Part 10) before buying for every desk.
+- **Paper is always offered**, whatever the setting. The printed card is signed, and "signed on paper" is recorded.
+- **IT or a manager can change the setting at any time.** It takes effect at the next request. A request already open ends on the device it started on, or is cancelled. Two desks may use different devices.
+- **Old signatures are not affected.** Each one is stored with its frozen card, its strokes and how it was made (10.6), and needs no device to be shown or printed.
+- For one guest, the desk may use "this screen" or paper without changing the setting, for example when the tablet is flat or the pad is unplugged.
+- A new desk starts on "this screen", which needs no purchase.
+
+**Advice on what to buy first: a tablet.** The reason is the guest. On the common pad they sign a small grey box, and must look at the desk's screen to read the card. On the tablet they read and sign the same thing the server stores. A tablet also needs no maker's software, works through a power cut, and has other uses. It costs more: about ₦774,000 against ₦390,000 to ₦445,000 for the cheapest new Wacom. A pad is the better choice where a tablet would be stolen or the Wi-Fi is poor.
+
+- **Tablet:** a 10 to 11 inch Samsung with an S Pen, in a locked charging stand, battery limit on. To save money, a Tab A9+ and a finger, ₦440,000 to ₦540,000: the record is as strong, but the drawing is rougher.
+- **Pad:** a Wacom from the STU series. The STU-540 (₦641,829) has colour and can show a short summary. The STU-430 is cheaper, and is enough for the signature itself. Other makes, such as Topaz, need an adapter of their own and are not supported at first.
+- **Buy one first**, and try it at one desk (Part 10) before buying for every desk.
 
 ### 10.5 One design for every device
 
-The desk and server know only a **signing request**. Three small adapters fill it: `tablet`, `thisScreen` (today's `SignaturePad`) and `wacomStu`. Each returns strokes as points with position, time and, if known, pressure. The server draws the front end's 600×190 SVG path from them (`UI/suite/Signature.tsx`), so printing does not change.
+The desk and server know only a **signing request**. Three small adapters fill it: `tablet`, `pad` (Wacom STU) and `thisScreen` (today's `SignaturePad`). The desk's setting picks the adapter when the request is made, and the request keeps that choice. Each returns strokes as points with position, time and, if known, pressure. The server draws the front end's 600×190 SVG path from them (`UI/suite/Signature.tsx`), so printing does not change.
 
-**What differs is where the guest read the card**, and the record must say so. A tablet shows the whole card, so it reports the hash of what it showed. A small pad cannot. There the desk screen is turned to the guest, the desk presses "Guest has read this", and `shown_on` says "desk screen".
+**What differs is where the guest read the card**, and the record must say so. A tablet shows the whole card, so it reports the hash of what it showed. A small pad cannot. **With a pad, the guest always reads the card on the desk's screen:** it is turned to the guest, the desk presses "Guest has read this", and only then does the pad accept a signature. `shown_on` says "desk screen". The same holds for "this screen".
 
-**A USB pad also needs a browser permission.** Chrome now asks before a page may talk to a program on the same PC, and [this covers WebSockets](https://developer.chrome.com/docs/modern-web-guidance/guides/security/local-network-access), which SigCaptX uses. "Connect this computer" sets the permission by policy on desks with a pad. **Unverified** with a real pad.
+**What a pad needs on the desk's PC**
+
+1. The pad plugged into USB, and **Wacom's STU SigCaptX program installed**. It is for Windows only. The PC must be on; a pad has no battery.
+2. **A browser permission.** Chrome now asks before a page may talk to a program on the same PC, and [this covers WebSockets](https://developer.chrome.com/docs/modern-web-guidance/guides/security/local-network-access), which SigCaptX uses. "Connect this computer" sets the permission by policy on desks with a pad.
+3. "Guests sign on" set to "Signature pad", and one test signature. The setting is saved only after the test works.
+
+Nothing is paired: the pad belongs to the PC it is plugged into, and the strokes travel with that desk's own sign-in. If the program or the pad does not answer, the desk says which one, and offers "Sign on this screen" and "Sign on paper". **Unverified** with a real pad: the permission, the licence terms for our use, and whether SigCaptX gives us the raw strokes with times. Part 10c checks these first. If it does not give strokes, Wacom's paid kit is the other way (10.2).
 
 **Pairing, once per tablet**
 
@@ -874,7 +909,7 @@ sequenceDiagram
 - **Walk-ins.** A walk-in has no booking until the last button (`UI/suite/WalkInPage.tsx:72`), so the card is made for a **draft**: a random id and the details typed so far. `walkIn` sends the draft id, and the server checks that the card matches before it creates the booking. A draft not used within a day is deleted. The walk-in page has no signature step today; the front end adds one.
 - One open request per tablet. A second desk cannot take it over.
 - A request ends after 10 minutes, when the desk cancels, or when it is signed. The tablet then clears, so the next guest never sees the last one's details.
-- If the tablet has not been heard from for 35 seconds, the desk says so and offers "Sign on this screen" and "Sign on paper". **A tablet can never stop a check-in.**
+- If the tablet has not been heard from for 35 seconds, the desk says so and offers "Sign on this screen" and "Sign on paper". **A tablet or a pad can never stop a check-in.**
 - If the tablet drops off the Wi-Fi, it keeps the strokes in memory and sends them again with the same key.
 
 ### 10.6 The evidence record
@@ -890,7 +925,7 @@ sequenceDiagram
 | Who | Guest, and name as typed; the staff member signed in at the desk; the ID type seen |
 | What | The document and its hash; `shown_on`; and the hash that screen reported |
 | When | Asked, shown, first stroke, agreed, received (server clock) |
-| Where | Desk, device, network address, method, browser version |
+| Where | Desk, device, network address, method ("tablet", "pad", "this screen" or "paper"), pad model where there is one, browser version |
 | The mark | Strokes and the SVG path. **Empty when the guest signs the printed card**: method "paper", the time, and who took it. |
 | Consent | The exact sentence above the button |
 
@@ -1025,7 +1060,7 @@ Each letter is one pull request, and in Parts 13 to 25 the server and front end 
 | **7. Bills and approvals** | S | (a) Ledger, tax, payments, receipts, bill to company or group (creates `accounts`). (b) Discounts, voids, refunds, approvals | Random mixes always balance. Check-in total equals final total. A failed approval is still recorded as "too late". Nobody approves their own. |
 | **8. Stay and the day** | S | (a) Check in, walk in, check out, move, extend, leave early; room state; a pretend lock. Creates small versions of `notices`, `keys`, `guest_links` and `lock_jobs`, which Parts 13, 18 and 21 complete. (b) **`closeDay`**: move the date, post nights, write the day's journal, blockers, hotel day, several missed days | A simulated week with arrivals, stays, early leavers and two missed days ends with the right bills. At 7 a.m. with yesterday open, today's guests check in and out. A guest leaving at 5 a.m. on the due day pays for the night slept and no fee. The day's journal balances. Killing the server at any step leaves all or nothing. |
 | **9. Front desk live** | F (a), S (b) | (a) Front Office, Reservations, room board and a plain "Close the day" page: async, then on the server. (b) Load test and fixes | Two browsers sell the last room in Playwright and one is told no. 40 desks: 95% of commands under 100 ms. |
-| **10. Signature** | S (a), F (b) | (a) Pairing, requests, frozen documents, walk-in drafts. (b) The `/sign` page and the walk-in signing step, **drawn in Figma and approved by Gideon before any code**, his standing rule for new screens | Signed with a real pen on the bought tablet. A changed rate makes the signature stale. A card printed a week later matches its hash. |
+| **10. Signature** | S (a, c), F (b) | (a) The setting for each desk, pairing, requests, frozen documents, walk-in drafts, signing on this screen and on paper. (b) The `/sign` page and the walk-in signing step, **drawn in Figma and approved by Gideon before any code**, his standing rule for new screens; also the setting on the Devices page. (c) The signature pad: a trial of SigCaptX first, then the adapter, its permission and the test signature | (a, b) Signed with a real pen on the bought tablet. A changed rate makes the signature stale. A card printed a week later matches its hash. A desk changed from one device to another keeps and prints its old signatures. (c) **Signed on a real pad on a Windows desk, with the internet off**, after the card was read on the desk's screen. With the pad unplugged, the guest still checks in. The tablet does not wait for (c). |
 | **11. Windows** | S | (a) Installer, service, disk test, upgrade with way back. (b) Backup and restore | On a clean Windows PC, no typing of commands. **The plug pulled 20 times during use: nothing confirmed is lost.** Restore on a second PC from an old backup with only the rescue code; no invoice number repeats. |
 | **12. Finance** | S (a), F (b) | Accounts, write-offs, withholding, invoices, credit notes, journal, export; screens | The journal balances for a simulated month with deposits, a group and a company. |
 | **13. Housekeeping and guests** | S, F | Assignment, inspection, rush, requests, wake-ups, guest links | The cleaner cannot inspect their own room. Links tried on real phones with mobile data and with Private DNS on. |
@@ -1083,7 +1118,8 @@ None of these stops the build. Each has a default.
 | Question | If there is no answer |
 |---|---|
 | Is any hotel using the old server with real records? | Assumed no; a new database is started. |
-| Borrow an Android tablet for the certificate trial, then buy one with a pen and stand | The trial uses an ordinary Android phone. Part 10 is not called done. |
+| Borrow an Android tablet for the certificate trial, then buy one with a pen and stand | The trial uses an ordinary Android phone. Parts 10a and 10b are not called done. |
+| Buy or borrow one Wacom STU pad, to prove that choice | Part 10c is not called done, and the settings page marks the pad "not tested yet". |
 | Lend one TTLock lock, gateway and card encoder, with a TTLock developer account | Part 18 stays on the pretend lock. |
 | A Windows PC like the hotel's, with a UPS | Part 11 uses a virtual machine and is not called done. |
 | Accounts to pay for: central hosting, a domain, an Inno Setup licence, a Windows code-signing certificate | Central runs locally; the installer is for testing only. |
@@ -1142,7 +1178,7 @@ Files are in `UI/mock/` unless marked. "Settings" is one table of named, checked
 | `doors` EVENTS, SEEN; `staffKeys` KEYS, LOG | `locks`, `door_events`, `unlock_requests`, `staff_keys`, `staff_key_events` | 18 |
 | `messages`, `announcements` | `threads`, `messages`, `announcements`, `announcement_reads` | 21 |
 | `notify` TABLE; `inbox` | `notice_routes`, `notices` | 8, 21 |
-| `devices` DEVICES; `hotelPrefs` SYNC, PRINTERS, PREFS | `devices`, `pairings`, `printers`, `user_preferences`, settings | 3, 22 |
+| `devices` DEVICES; `hotelPrefs` SYNC, PRINTERS, PREFS | `devices` (a desk's row has `signs_on`: tablet, pad or this screen, with history), `pairings` (tablets only), `printers`, `user_preferences`, settings | 3, 22 |
 | `deptSetup` KEPT, `UI/departments` chosen, `settings` LOG | `departments`, settings with history | 3, 22 |
 | `system` SERVER, BACKUPS; `errors` LOG; `activity` | `backups`, `error_log`, a view of `audit_log` | 11, 22 |
 | `portalExtensions` | Tables at central | 23, 24 |
@@ -1158,9 +1194,9 @@ Counts are written cases. **Move** means nearly unchanged; **rewrite** means the
 | Test file (cases) | Fate | Part |
 |---|---|---|
 | `money` (25) | Move | 1 |
-| `migrations` (15) | Move | 1 |
+| `migrations` (15) | Move. Dropped: adopting an old server's database, which is now refused (3 cases, with the two about its money columns), and restoring by itself after a failed migration. A failed migration is undone, and the copy made before it is kept; restoring is Part 11's job, because it needs a new epoch. | 1 |
 | `request-hygiene` (6) | Move | 1 |
-| `secrets` (8) | Rewrite: random key files, rescue code | 1, 11 |
+| `secrets` (8) | Rewrite: random key files, rescue code. Part 4a needs the first key, for the certificate authority. | 4a, 11 |
 | `concurrency` (6) | Rewrite against the command runner | 2, 6 |
 | `auth-login` (9) | Rewrite for usernames | 3 |
 | `rbac-permissions` (5), `route-permissions` (5) | Rewrite for screens | 3 |
