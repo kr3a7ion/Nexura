@@ -2,11 +2,13 @@ import type { Audience } from "@hms/contract/command";
 import type { LiveChange } from "@hms/contract/live";
 import type { Request, RequestHandler, Response } from "express";
 import type { Logger } from "pino";
+import { AppError } from "../kernel/appError.ts";
 import type { Db } from "../kernel/db.ts";
-import { mayOpen, type Access } from "../runner/access.ts";
-import { refusal } from "../runner/refusal.ts";
+import { admit, mayOpen, type Access, type Identity } from "../runner/access.ts";
 
 const AT_ONCE = 500;
+/** One tab holds the stream for the others, so this is a person at ten computers. */
+const PER_PERSON = 10;
 
 export interface LiveOptions {
   db: Db;
@@ -28,9 +30,16 @@ export interface Live {
 interface Stream {
   req: Request;
   res: Response;
+  personId: string;
+  /** What the person could open when it was last looked at. */
+  access: string;
   /** The last event this screen was offered. */
   seq: number;
 }
+
+const accessOf = ({ role, level, screens }: Identity) => JSON.stringify([role, level, ...screens]);
+
+const ACCESS_CHANGED = "event: access\ndata: {}\n\n";
 
 /** Tells open screens what changed (section 6.3). Each stream reads the events table from its own place. */
 export function createLive({ db, log, epoch, access, topics, heartbeatMs }: LiveOptions): Live {
@@ -53,15 +62,21 @@ export function createLive({ db, log, epoch, access, topics, heartbeatMs }: Live
 
   function sendNew(stream: Stream): void {
     const { req, res } = stream;
+    // Also when there is nothing to tell: the change may have been that this person's session ended.
+    const person = access.identify(req);
+    if (!person) return end(stream);
+    const now = accessOf(person);
+    if (now !== stream.access) {
+      stream.access = now;
+      res.write(ACCESS_CHANGED);
+    }
     // A slow screen gets the rest when it has taken in what was sent.
     while (streams.has(stream) && !res.writableNeedDrain) {
       const events = after.all(stream.seq, AT_ONCE) as LiveChange[];
       if (events.length === 0) return;
-      const person = access.identify(req);
-      if (!person) return end(stream);
       for (const event of events) {
         stream.seq = event.seq;
-        if (!mayOpen(person, topics[event.topic])) continue;
+        if (!Object.hasOwn(topics, event.topic) || !mayOpen(person, topics[event.topic])) continue;
         res.write(`id: ${epoch}:${event.seq}\nevent: change\ndata: ${JSON.stringify(event)}\n\n`);
       }
     }
@@ -69,7 +84,9 @@ export function createLive({ db, log, epoch, access, topics, heartbeatMs }: Live
 
   function end(stream: Stream): void {
     streams.delete(stream);
-    stream.res.end();
+    // What a slow screen has not taken in yet, it does not get any more.
+    if (stream.res.writableNeedDrain) stream.res.destroy();
+    else stream.res.end();
   }
 
   function beat(stream: Stream): void {
@@ -94,12 +111,16 @@ export function createLive({ db, log, epoch, access, topics, heartbeatMs }: Live
 
   return {
     route(req, res) {
-      if (!access.identify(req)) throw refusal("NOT_SIGNED_IN", "Sign in first.");
+      const person = admit(() => access.identify(req), "everyone")!;
+      const { personId } = person;
+      if ([...streams].filter((stream) => stream.personId === personId).length >= PER_PERSON) {
+        throw new AppError(429, "TOO_MANY_STREAMS", "You are signed in on too many screens. Close one of them first.");
+      }
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
       const place = placeOf(req);
-      const stream: Stream = { req, res, seq: place ?? (lastSeq.get() as number) };
+      const stream: Stream = { req, res, personId, access: accessOf(person), seq: place ?? (lastSeq.get() as number) };
       if (place === null) res.write(`id: ${epoch}:${stream.seq}\nevent: reload\ndata: {}\n\n`);
-      else res.flushHeaders();
+      else res.write(ACCESS_CHANGED);
       streams.add(stream);
       res.on("drain", () => guarded(sendNew, stream));
       res.on("close", () => streams.delete(stream));

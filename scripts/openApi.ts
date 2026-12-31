@@ -2,11 +2,13 @@
 // from. With --check it writes nothing, and fails when the file is out of date.
 import fs from "node:fs";
 import path from "node:path";
-import { COMMON_REFUSALS, EPOCH_HEADER, KEY_HEADER, type Command } from "@hms/contract/command";
+import { COMMON_REFUSALS, EPOCH_HEADER, KEY_HEADER, type Callers, type Command } from "@hms/contract/command";
 import { commands } from "@hms/contract/commands";
 import { ErrorResponse } from "@hms/contract/errors";
 import { HealthResponse } from "@hms/contract/health";
 import { LiveChange } from "@hms/contract/live";
+import { pathOf, type Read } from "@hms/contract/read";
+import { reads } from "@hms/contract/reads";
 import { z } from "zod";
 
 /** The shape as it is sent: a secret is plain text on the way. */
@@ -23,27 +25,60 @@ const header = (name: string, description: string) =>
 /** Answered by the server around the commands, whatever the command. */
 const FAULTS = { PAYLOAD_TOO_LARGE: 413, INTERNAL_ERROR: 500 };
 
-function commandPath({ name, screens, input, result, refusals }: Command) {
+function whoMay(callers: Callers): string {
+  if (callers === "public") return "Needs no sign-in.";
+  if (callers === "self") return "For anyone signed in, also with a temporary password.";
+  if (callers === "everyone") return "For everyone signed in.";
+  return `For whoever can open: ${callers.join(", ")}.`;
+}
+
+/** Refusals the server gives to a GET request, before it looks at who asks. */
+const { HTTPS_REQUIRED, INVALID_INPUT } = COMMON_REFUSALS;
+
+/** The answers with an error, listed under their status. */
+function errorsOf(refusals: Record<string, number>) {
   const codes: Record<string, string[]> = {};
-  for (const [code, status] of Object.entries({ ...COMMON_REFUSALS, ...FAULTS, ...refusals })) (codes[status] ??= []).push(code);
+  for (const [code, status] of Object.entries(refusals)) (codes[status] ??= []).push(code);
+  return Object.fromEntries(Object.entries(codes).map(([status, list]) => [status, { description: list.join(", "), ...error }]));
+}
+
+function readPath({ name, screens, query, result }: Read) {
+  const { properties = {} } = schemaOf(query);
+  const { NOT_SIGNED_IN, MUST_CHANGE_PASSWORD, NOT_ALLOWED } = COMMON_REFUSALS;
+  const access = screens === "public" ? {}
+    : { NOT_SIGNED_IN, ...(screens !== "self" && { MUST_CHANGE_PASSWORD, NOT_ALLOWED }) };
   return {
-    post: {
+    get: {
       operationId: name,
-      description: screens === "everyone" ? "For everyone signed in." : `For whoever can open: ${screens.join(", ")}.`,
-      parameters: [
-        header(KEY_HEADER, "A new random value for each press. The same value again gives the first answer."),
-        header(EPOCH_HEADER, "The part before the colon in the id of the last live event."),
-      ],
-      requestBody: { required: true, ...json(input) },
+      description: whoMay(screens),
+      parameters: Object.entries(properties).map(([field, schema]) => ({ name: field, in: "query", required: false, schema })),
       responses: {
-        200: { description: "Done and saved.", ...json(result) },
-        ...Object.fromEntries(Object.entries(codes).map(([status, list]) => [status, { description: list.join(", "), ...error }])),
+        200: { description: "What was asked for.", ...json(result) },
+        ...errorsOf({ HTTPS_REQUIRED, INVALID_INPUT, INTERNAL_ERROR: 500, ...access }),
       },
     },
   };
 }
 
-export function openApiDocument(declared: readonly Command[]) {
+function commandPath({ name, screens, input, result, refusals }: Command) {
+  return {
+    post: {
+      operationId: name,
+      description: whoMay(screens),
+      parameters: [
+        header(KEY_HEADER, "A new random value for each press. The same value again gives the first answer."),
+        header(EPOCH_HEADER, "From setup/start, or the part before the colon in the id of the last live event."),
+      ],
+      requestBody: { required: true, ...json(input) },
+      responses: {
+        200: { description: "Done and saved.", ...json(result) },
+        ...errorsOf({ ...COMMON_REFUSALS, ...FAULTS, ...refusals }),
+      },
+    },
+  };
+}
+
+export function openApiDocument(declared: readonly Command[], readable: readonly Read[]) {
   const paths: Record<string, object> = {
     "/v1/health": {
       get: {
@@ -57,16 +92,19 @@ export function openApiDocument(declared: readonly Command[]) {
     "/v1/live": {
       get: {
         operationId: "live",
-        description: 'Server-sent events: "reload", "heartbeat", and "change", whose data has the shape below.',
+        description: 'Server-sent events: "reload", "access", "heartbeat", and "change", whose data has the shape below.',
         parameters: [{ ...header("last-event-id", "The id of the last event received."), required: false }],
         responses: {
           200: { description: "The stream.", content: { "text/event-stream": { schema: schemaOf(LiveChange) } } },
           401: { description: "NOT_SIGNED_IN", ...error },
+          403: { description: "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD", ...error },
+          429: { description: "TOO_MANY_STREAMS", ...error },
         },
       },
     },
   };
   for (const command of declared) paths[`/v1/commands/${command.name}`] = commandPath(command);
+  for (const read of readable) paths[pathOf(read)] = readPath(read);
   return {
     openapi: "3.1.0",
     info: { title: "Hotel server", version: "1" },
@@ -77,7 +115,7 @@ export function openApiDocument(declared: readonly Command[]) {
 
 if (import.meta.main) {
   const file = path.join(import.meta.dirname, "..", "docs", "server", "openapi.json");
-  const text = `${JSON.stringify(openApiDocument(commands), null, 2)}\n`;
+  const text = `${JSON.stringify(openApiDocument(commands, reads), null, 2)}\n`;
   if (!process.argv.includes("--check")) {
     fs.writeFileSync(file, text);
   } else if (!fs.existsSync(file) || fs.readFileSync(file, "utf8").replaceAll("\r\n", "\n") !== text) {

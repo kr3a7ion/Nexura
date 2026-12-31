@@ -1,27 +1,58 @@
 import type { Audience, Command } from "@hms/contract/command";
 import { commands } from "@hms/contract/commands";
 import { TOPICS } from "@hms/contract/live";
+import type { Read } from "@hms/contract/read";
+import { reads } from "@hms/contract/reads";
 import { tidy } from "./jobs/tidy.ts";
 import type { JobHandlers } from "./jobs/worker.ts";
+import type { Db } from "./kernel/db.ts";
+import { deviceHandlers, deviceReaders } from "./modules/it/devices.ts";
+import { createAccess } from "./modules/people/access.ts";
+import { accountHandlers } from "./modules/people/commands/accounts.ts";
+import { resetCodeHandlers } from "./modules/people/commands/resetCode.ts";
+import { roleHandlers } from "./modules/people/commands/roles.ts";
+import { signInHandlers } from "./modules/people/commands/signIn.ts";
+import { createPasswords, type Passwords } from "./modules/people/passwords.ts";
+import { peopleReaders } from "./modules/people/queries.ts";
+import { createProve, reallyWait, type Wait } from "./modules/people/tries.ts";
 import { setHotelName } from "./modules/settings/commands/setHotelName.ts";
-import { nobodySignedIn, type Access } from "./runner/access.ts";
+import { settingsReaders } from "./modules/settings/queries.ts";
+import { setupHandlers, setupReaders } from "./modules/setup/setup.ts";
+import type { Access } from "./runner/access.ts";
 import type { Handler } from "./runner/handler.ts";
+import type { Reader } from "./runner/reader.ts";
 
 /** What the server is made of. Tests can start it with other parts; no setting can. */
 export interface Parts {
-  access: Access;
+  access: (db: Db) => Access;
   declared: readonly Command[];
   handlers: readonly Handler[];
+  reads: readonly Read[];
+  readers: readonly Reader[];
   topics: Readonly<Record<string, Audience>>;
   jobs: JobHandlers;
   heartbeatMs: number;
 }
 
-export const shipped: Parts = {
-  access: nobodySignedIn,
-  declared: commands,
-  handlers: [setHotelName],
-  topics: TOPICS,
-  jobs: { tidy },
-  heartbeatMs: 15_000,
-};
+/** `passwords` and `wait` are given only by tests, which would otherwise be slow. */
+export function createParts(passwords: Passwords = createPasswords(), wait: Wait = reallyWait): Parts {
+  const prove = createProve(passwords, wait);
+  return {
+    access: createAccess,
+    declared: commands,
+    handlers: [
+      ...setupHandlers(passwords),
+      ...signInHandlers(passwords, prove),
+      ...resetCodeHandlers(passwords, prove),
+      ...accountHandlers(passwords),
+      ...roleHandlers,
+      ...deviceHandlers,
+      setHotelName,
+    ],
+    reads,
+    readers: [...setupReaders, ...peopleReaders, ...deviceReaders, ...settingsReaders],
+    topics: TOPICS,
+    jobs: { tidy },
+    heartbeatMs: 15_000,
+  };
+}

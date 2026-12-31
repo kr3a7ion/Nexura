@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { ErrorResponse } from "@hms/contract/errors";
 import { beforeEach, describe, test } from "vitest";
-import { shipped } from "../src/parts.ts";
 import { tempDir } from "./tempDir.ts";
-import { testParts } from "./testParts.ts";
+import { quickParts, testParts } from "./testParts.ts";
 import { countRows, hotelRow, send, setName, startTestServer, type TestServer } from "./testServer.ts";
 
 const SAVED_BY_COMMANDS = ["audit_log", "outbox", "events", "jobs", "idempotency_keys"];
@@ -30,28 +29,27 @@ test("a command saves its change, and with it a line, an event and a row for cen
 
   const line = server.db.prepare("SELECT * FROM audit_log ORDER BY n DESC").get() as Record<string, unknown>;
   assert.deepEqual(
-    [line.command, line.person_id, line.device_id, line.record, line.before, line.after],
-    ["settings.setHotelName", "p-1", "d-1", "hotel", '{"name":""}', '{"name":"Palm Court"}'],
+    [line.command, line.person_id, line.device_id, line.record],
+    ["settings.setHotelName", "p-1", null, "hotel"],
   );
-  const sent = server.db.prepare("SELECT record_type, version, op, data FROM outbox").get();
-  assert.deepEqual(sent, { record_type: "hotel", version: 2, op: "save", data: '{"name":"Palm Court"}' });
+  assert.deepEqual([JSON.parse(line.before as string).name, JSON.parse(line.after as string).name], ["", "Palm Court"]);
+  const { data, ...sent } = server.db.prepare("SELECT record_type, version, op, data FROM outbox").get() as Record<string, unknown>;
+  assert.deepEqual(sent, { record_type: "hotel", version: 2, op: "save" });
+  assert.equal(JSON.parse(data as string).name, "Palm Court");
 });
 
 describe("who may call", () => {
-  test("nobody, in the program as it ships, because there is no sign-in yet", async () => {
-    const closed = await startTestServer(tempDir(), shipped);
-    for (const person of ["manager", "nobody"] as const) {
-      refusedWith(await setName(closed, 1, "Mine", { person }), 401, "NOT_SIGNED_IN");
+  test("without signing in, only what is meant for it", async () => {
+    const real = await startTestServer(tempDir(), quickParts);
+    const open = [];
+    for (const { name } of quickParts.declared) {
+      // The header that signs in to the other tests means nothing to the real server.
+      const answer = await send(real, name, {}, { person: "manager" });
+      if (answer.status === 400) open.push(name);
+      else refusedWith(answer, 401, "NOT_SIGNED_IN");
     }
-    assert.equal((await fetch(`${closed.url}/v1/live`, { headers: { "x-test-person": "manager" } })).status, 401);
-    assert.equal(hotelRow(closed.db).version, 1);
-  });
-
-  test("and that holds for every command there is", async () => {
-    const closed = await startTestServer(tempDir(), shipped);
-    for (const { name } of shipped.declared) {
-      refusedWith(await send(closed, name, {}, { person: "manager" }), 401, "NOT_SIGNED_IN");
-    }
+    assert.deepEqual(open.sort(), ["people.signIn", "people.useResetCode", "setup.createOwner"]);
+    assert.equal((await fetch(`${real.url}/v1/live`, { headers: { "x-test-person": "manager" } })).status, 401);
   });
 
   test("only a person who can open one of the command's screens", async () => {
@@ -157,6 +155,6 @@ test("a secret is answered once, and is in no table, even when a command is care
 });
 
 test("the server does not start when a declared command has no handler", async () => {
-  const parts = { ...testParts, handlers: testParts.handlers.slice(1) };
-  await assert.rejects(startTestServer(tempDir(), parts), /settings\.setHotelName has no handler/);
+  const parts = { ...testParts, handlers: [] };
+  await assert.rejects(startTestServer(tempDir(), parts), /setup\.createOwner has no handler/);
 });

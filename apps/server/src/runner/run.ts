@@ -1,23 +1,39 @@
-import { reveal } from "@hms/contract/secret";
 import type { Command } from "@hms/contract/command";
+import { reveal, type Secret } from "@hms/contract/secret";
+import type { z } from "zod";
 import { addJob } from "../jobs/queue.ts";
 import type { JobHandlers } from "../jobs/worker.ts";
 import { AppError } from "../kernel/appError.ts";
 import type { Db } from "../kernel/db.ts";
 import { immediateTransaction } from "../kernel/tx.ts";
-import { mayOpen, type Identity } from "./access.ts";
+import { admit, type Identity } from "./access.ts";
+import { addAuditLine } from "./audit.ts";
 import { saveChanges, type Change } from "./changes.ts";
 import type { Epoch } from "./epoch.ts";
-import type { Context, Handler } from "./handler.ts";
+import type { Caller, Context, Handler } from "./handler.ts";
 import { findAnswer, hashRequest, saveAnswer, type Answer } from "./idempotency.ts";
 import { refusal } from "./refusal.ts";
 
 export interface Call {
-  person: Identity | null;
+  /** Asked again when time has passed, because access may have been taken away. */
+  identify: () => Identity | null;
+  deviceId: string | null;
   input: unknown;
   key: string;
   epoch: string;
   requestId: string;
+}
+
+export interface Cookie {
+  name: string;
+  /** Null takes the cookie away. */
+  value: Secret | null;
+  keepMs: number | undefined;
+}
+
+export interface Outcome {
+  answer: unknown;
+  cookies: Cookie[];
 }
 
 export interface RunnerOptions {
@@ -37,61 +53,90 @@ export function matchHandlers(declared: readonly Command[], handlers: readonly H
   });
 }
 
-function checkInput({ input }: Command, value: unknown): unknown {
+export function checkInput(input: z.ZodType, value: unknown): unknown {
   const checked = input.safeParse(value);
   if (checked.success) return checked.data;
   const { path, message } = checked.error.issues[0]!;
   throw refusal("INVALID_INPUT", message, path.length > 0 ? { field: path.join(".") } : {});
 }
 
-/** Carries out one command completely, or not at all (section 4.2). Returns the answer to send. */
-export function runCommand({ db, epoch, jobs, afterCommit }: RunnerOptions, { command, run }: Handler, call: Call): unknown {
-  const { person, key, requestId } = call;
-  if (!person) throw refusal("NOT_SIGNED_IN", "Sign in first.");
-  if (!mayOpen(person, command.screens)) throw refusal("NOT_ALLOWED", "Your account can't do this.");
+function repeat({ result, hasSecret }: Answer): Outcome {
+  if (hasSecret) throw refusal("ALREADY_DONE", "Already done. Make a new code if you did not see it.");
+  return { answer: result, cookies: [] };
+}
+
+/** Carries out one command completely, or not at all (section 4.2). */
+export async function runCommand(options: RunnerOptions, handler: Handler, call: Call): Promise<Outcome> {
+  const { db, epoch, jobs, afterCommit } = options;
+  const { command, prepare, run } = handler;
+  const { key, requestId, deviceId } = call;
+
+  let person = admit(call.identify, command.screens);
   if (!/^[\w-]{8,64}$/.test(key) || !call.epoch) {
     throw refusal("INVALID_REQUEST", "This request has no usable key, or does not name the epoch.");
   }
-  const input = checkInput(command, call.input);
-  const requestHash = hashRequest(command.name, person.personId, input);
-
-  function runOnce(signedIn: Identity): object {
-    const now = Date.now();
-    const changes: Change[] = [];
-    const context: Context = {
-      db,
-      now,
-      person: signedIn,
-      changed: (change) => { changes.push(change); },
-      addJob(kind, data) {
-        if (!Object.hasOwn(jobs, kind)) throw new Error(`Nothing handles jobs of the kind ${kind}.`);
-        addJob(db, kind, data, now);
-      },
-      refuse: (code, message, extra) => new AppError(command.refusals[code]!, code, message, extra),
-    };
-    const result = run(input, context);
-    if (result instanceof Promise) throw new Error(`${command.name} must not wait: a job does slow work.`);
-    const { personId, deviceId } = signedIn;
-    saveChanges(db, { at: now, epoch: epoch.id, command: command.name, personId, deviceId, requestId }, changes);
-    const hasSecret = JSON.stringify(result) !== JSON.stringify(reveal(result));
-    saveAnswer(db, key, requestHash, { result, hasSecret }, now);
-    return result;
+  const input = checkInput(command.input, call.input);
+  if (call.epoch !== epoch.id) {
+    throw refusal("SERVER_RESTORED", "The hotel's records were restored. Check what is there before you try again.");
   }
-
-  const outcome = immediateTransaction(db, (): { first: object } | { again: Answer } => {
-    if (call.epoch !== epoch.id) {
-      throw refusal("SERVER_RESTORED", "The hotel's records were restored. Check what is there before you try again.");
-    }
-    const answer = findAnswer(db, key, requestHash);
-    return answer ? { again: answer } : { first: runOnce(person) };
+  const requestHash = hashRequest(command.name, person?.personId ?? null, input);
+  const origin = () => (
+    { at: Date.now(), epoch: epoch.id, command: command.name, personId: person?.personId ?? null, deviceId, requestId }
+  );
+  const caller = (now: number): Caller => ({
+    db,
+    now,
+    deviceId,
+    get person() {
+      if (!person) throw new Error(`${command.name} is public, so it has no person.`);
+      return person;
+    },
+    refuse: (code, message, extra) => new AppError(command.refusals[code]!, code, message, extra),
   });
 
-  if ("again" in outcome) {
-    const { result, hasSecret } = outcome.again;
-    if (hasSecret) throw refusal("ALREADY_DONE", "Already done. Make a new code if you did not see it.");
-    return result;
+  function note(record: string, recordId: string, after: object): void {
+    const line = { ...origin(), record, recordId, before: null, after: JSON.stringify(after) };
+    immediateTransaction(db, () => addAuditLine(db, line));
+    epoch.mark();
   }
+
+  let prepared: unknown;
+  if (prepare) {
+    // First, because a password that was changed the first time would now be a wrong one.
+    const answer = findAnswer(db, key, requestHash);
+    if (answer) return repeat(answer);
+    prepared = await prepare(input, Object.assign(caller(Date.now()), { note }));
+    person = admit(call.identify, command.screens);
+  }
+
+  function runOnce(): { result: object; cookies: Cookie[] } {
+    const from = origin();
+    const changes: Change[] = [];
+    const cookies: Cookie[] = [];
+    const context: Context = Object.assign(caller(from.at), {
+      changed(change: Change) { changes.push(change); },
+      addJob(kind: string, data: object) {
+        if (!Object.hasOwn(jobs, kind)) throw new Error(`Nothing handles jobs of the kind ${kind}.`);
+        addJob(db, kind, data, from.at);
+      },
+      actAs(personId: string) { from.personId = personId; },
+      setCookie(name: string, value: Secret | null, keepMs?: number) { cookies.push({ name, value, keepMs }); },
+    });
+
+    const result = run(input, context, prepared);
+    if (result instanceof Promise) throw new Error(`${command.name} must not wait: a job does slow work.`);
+    saveChanges(db, from, changes);
+    const hasSecret = cookies.some(({ value }) => value) || JSON.stringify(result) !== JSON.stringify(reveal(result));
+    saveAnswer(db, key, requestHash, { result, hasSecret }, from.at);
+    return { result, cookies };
+  }
+
+  const outcome = immediateTransaction(db, () => {
+    const answer = findAnswer(db, key, requestHash);
+    return answer ? { again: answer } : runOnce();
+  });
+  if ("again" in outcome) return repeat(outcome.again);
   epoch.mark();
   afterCommit();
-  return reveal(outcome.first);
+  return { answer: reveal(outcome.result), cookies: outcome.cookies };
 }

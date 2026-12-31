@@ -20,8 +20,8 @@ export interface Origin {
   at: number;
   epoch: string;
   command: string;
-  personId: string;
-  deviceId: string;
+  personId: string | null;
+  deviceId: string | null;
   requestId: string;
 }
 

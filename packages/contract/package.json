@@ -11,7 +11,17 @@
     "./commands": "./commands.ts",
     "./live": "./live.ts",
     "./secret": "./secret.ts",
-    "./settings/setHotelName": "./settings/setHotelName.ts"
+    "./read": "./read.ts",
+    "./reads": "./reads.ts",
+    "./it/devices": "./it/devices.ts",
+    "./people/departments": "./people/departments.ts",
+    "./people/signIn": "./people/signIn.ts",
+    "./people/accounts": "./people/accounts.ts",
+    "./people/roles": "./people/roles.ts",
+    "./people/reads": "./people/reads.ts",
+    "./settings/hotel": "./settings/hotel.ts",
+    "./settings/setHotelName": "./settings/setHotelName.ts",
+    "./setup/setup": "./setup/setup.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"
