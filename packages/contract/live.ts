@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Audience } from "./command.ts";
+import { BILL_SCREENS } from "./finance/bills.ts";
 import { BOOKING_SCREENS } from "./reservations/fields.ts";
 
 /** The lists a change can belong to, and who hears of it. */
@@ -16,8 +17,8 @@ export const TOPICS: Readonly<Record<string, Audience>> = {
     "dashboard-mgmt", "room-types", "rp-occupancy", "work-orders", "hk-board",
   ],
   guests: BOOKING_SCREENS,
-  // Folios and payments.
-  bills: [...BOOKING_SCREENS, "group-bookings"],
+  // Bills, payments, receipts and invoices, and the companies that pay later.
+  bills: [...new Set([...BOOKING_SCREENS, ...BILL_SCREENS])],
 };
 
 /**

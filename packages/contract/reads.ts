@@ -1,3 +1,5 @@
+import { accounts } from "./finance/accounts.ts";
+import { bill, document, documents } from "./finance/bills.ts";
 import { guest, guests } from "./guests/guests.ts";
 import { devices } from "./it/devices.ts";
 import { me, roles, staff } from "./people/reads.ts";
@@ -17,4 +19,5 @@ export const reads: readonly Read[] = [
   start, me, staff, roles, devices, hotel,
   roomTypes, rooms, ratePlans, rateCalendar, quote, availability, closures, taxes,
   bookings, booking, search, toAssign, endQuote, groups, group, groupQuote, holds, waitlist, guests, guest,
+  bill, documents, document, accounts,
 ];

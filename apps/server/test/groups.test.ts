@@ -1,50 +1,11 @@
 import assert from "node:assert/strict";
-import { group as groupRead, groups as groupsRead, holds as holdsRead } from "@hms/contract/reservations/groups";
+import { groups as groupsRead, holds as holdsRead } from "@hms/contract/reservations/groups";
 import { test } from "vitest";
-import type { Browser } from "./hotel.ts";
-import { openForGuests } from "./propertyHotel.ts";
+import { openForGroups, PRIVATE, VAT } from "./groupHotel.ts";
 import { countRows } from "./testServer.ts";
 
-const VAT = (kobo: number) => Math.round(kobo * 1.075);
-const PRIVATE = { name: "Adeyemi Wedding", organizer: "Bolu Adeyemi", phone: "0803 555 2233", email: "bolu@adeyemi.ng", notes: "Bridal suite by 14:00" };
-
-/** The hotel of the bookings tests, with ten more Standard rooms: twelve in all. */
-async function openForGroups() {
-  const hotel = await openForGuests();
-  const { owner, desk, standard, plan, night, form } = hotel;
-  await owner.do("property.addRooms", { roomTypeId: standard, numbers: Array.from({ length: 10 }, (_, i) => String(110 + i)) });
-  const quoteOf = async (path: string) => (await desk.read(path)).body;
-
-  /** What the Group Bookings screen sends: five Standard rooms for two nights from night 5, unless told otherwise. */
-  async function block({ rooms = [{ roomTypeId: standard, rooms: 5 }], ...rest }: Record<string, any> = {}) {
-    const input = { arrival: night(5), nights: 2, ratePlanId: plan, cutoff: night(3), rooms, ...rest };
-    let totalKobo = 0;
-    for (const each of rooms) {
-      const quote = await quoteOf(`property/quote?ratePlanId=${plan}&roomTypeId=${each.roomTypeId}&from=${input.arrival}&nights=${input.nights}`);
-      totalKobo += quote.totalKobo * each.rooms;
-    }
-    return { totalKobo, ...input };
-  }
-  const holdGroup = async (choices: Record<string, unknown> = {}, who: Browser = desk) =>
-    (await who.do("reservations.holdGroup", { ...PRIVATE, kind: "Wedding", ...await block(choices) })) as { groupId: string; number: string };
-  const guestForm = async (groupId: string, n: number, choices: Record<string, unknown> = {}) => {
-    const { ratePlanId: _, totalKobo: __, ...input } = await form({ arrival: night(5), nights: 2, guest: { name: `Guest ${n}`, phone: PRIVATE.phone }, ...choices });
-    const { quote } = await quoteOf(`reservations/groupQuote?groupId=${groupId}&roomTypeId=${input.roomTypeId}&arrival=${input.arrival}&nights=${input.nights}`);
-    return { totalKobo: quote.totalKobo, ...input, ...choices, groupId };
-  };
-  const pickUp = async (groupId: string, n: number, choices?: Record<string, unknown>) =>
-    (await desk.do("reservations.pickUpGroupRoom", await guestForm(groupId, n, choices))) as { bookingId: string; guestId: string };
-  const showGroup = async (groupId: string) => groupRead.result.parse((await desk.read(`reservations/group?groupId=${groupId}`)).body).group!;
-  const countOn = async (n: number, roomTypeId = standard) => {
-    const { items } = (await desk.read(`property/availability?from=${night(n)}&nights=1`)).body;
-    const { booked, held, free } = items.find((item: any) => item.roomTypeId === roomTypeId);
-    return [booked, held, free];
-  };
-  return { ...hotel, block, holdGroup, guestForm, pickUp, showGroup, countOn };
-}
-
 test("a group from the first call to the last guest: hold, deposit, guests, release and a cancellation", async () => {
-  const { desk, night, standard, holdGroup, pickUp, showGroup, countOn } = await openForGroups();
+  const { desk, night, standard, holdGroup, pickUp, showGroup, payFor, countOn } = await openForGroups();
   const { groupId, number } = await holdGroup();
   assert.equal(number, "GRP-001");
   assert.deepEqual(await countOn(5), [0, 5, 7]);
@@ -53,7 +14,7 @@ test("a group from the first call to the last guest: hold, deposit, guests, rele
   assert.deepEqual([status, folioNumber, nights, rooms], ["tentative", "FO-GRP-001", 2, [{ roomTypeId: standard, rooms: 5 }]]);
   assert.equal(depositDueKobo, totalKobo * 0.3);
 
-  assert.deepEqual(await desk.do("reservations.takeGroupPayment", { groupId, payment: { amountKobo: 5_000_000, method: "transfer", reference: "TRF 9" } }), { paidKobo: 5_000_000 });
+  assert.equal((await payFor(groupId, { amountKobo: 5_000_000, method: "transfer", reference: "TRF 9" })).receiptNumber, "RCT-00001");
   const first = await pickUp(groupId, 1);
   await pickUp(groupId, 2);
   assert.deepEqual(await countOn(5), [2, 3, 7]);
@@ -198,6 +159,22 @@ test("changing the rooms: a kept night keeps its price, a new one has today's, a
   assert.equal(plan, (await showGroup(groupId)).ratePlanId);
 });
 
+test("more rooms join at the agreed price, also when the plan is off for others, as long as they are free", async () => {
+  const { owner, desk, night, standard, plan, holdGroup, showGroup, countOn } = await openForGroups();
+  const { groupId } = await holdGroup();
+  await owner.do("property.setRoomTypePrice", { roomTypeId: standard, priceKobo: 9_000_000, from: night(0) });
+  const { items: [{ version, roomTypeIds }] } = (await owner.read("property/ratePlans")).body;
+  await owner.do("property.changeRatePlan", { ratePlanId: plan, version, name: "Standard Rate", roomTypeIds, isOn: false });
+  const change = (rooms: number, seen: number, rest: object = {}) => ({
+    groupId, version: seen, arrival: night(5), nights: 2, ratePlanId: plan, cutoff: night(3), rooms: [{ roomTypeId: standard, rooms }],
+    totalKobo: VAT(3_500_000) * 2 * rooms, ...rest,
+  });
+  await desk.do("reservations.changeGroupRooms", change(8, 1));
+  assert.deepEqual([await countOn(5), (await showGroup(groupId)).totalKobo], [[0, 8, 4], VAT(3_500_000) * 16]);
+  assert.equal(await desk.refused("reservations.changeGroupRooms", change(13, 2)), "NO_ROOM_LEFT");
+  assert.equal(await desk.refused("reservations.changeGroupRooms", change(8, 2, { nights: 3 })), "NOT_FOR_SALE", "a night it does not hold is a new sale");
+});
+
 test("once the group's day of arrival has gone, its rooms are not held again", async () => {
   const { server, desk, night, holdGroup, block } = await openForGroups();
   const { groupId } = await holdGroup();
@@ -224,9 +201,9 @@ test("released rooms are held again only when someone asks for them, if they are
 });
 
 test("a group is cancelled after its guests, gives its rooms back, and its deposit stays on record", async () => {
-  const { desk, holdGroup, pickUp, showGroup, countOn, guestForm } = await openForGroups();
+  const { desk, holdGroup, pickUp, showGroup, payFor, countOn, guestForm } = await openForGroups();
   const { groupId } = await holdGroup();
-  await desk.do("reservations.takeGroupPayment", { groupId, payment: { amountKobo: 700_000, method: "cash" } });
+  await payFor(groupId, { amountKobo: 700_000, method: "cash" });
   const { bookingId } = await pickUp(groupId, 1);
   const cancel = { groupId, version: 1, reason: "Venue changed" };
   assert.equal(await desk.refused("reservations.cancelGroup", cancel), "HAS_BOOKINGS");
@@ -236,7 +213,8 @@ test("a group is cancelled after its guests, gives its rooms back, and its depos
   const { status, cancelReason, depositDueKobo } = await showGroup(groupId);
   assert.deepEqual([status, cancelReason, depositDueKobo], ["cancelled", "Venue changed", 0]);
   assert.equal(await desk.refused("reservations.pickUpGroupRoom", await guestForm(groupId, 2)), "NOT_OPEN");
-  assert.equal(await desk.refused("reservations.takeGroupPayment", { groupId, payment: { amountKobo: 1, method: "cash" } }), "NOT_OPEN");
+  const { folioId } = await showGroup(groupId);
+  assert.equal(await desk.refused("finance.takePayment", { folioId, payments: [{ amountKobo: 1, method: "cash" }], dueKobo: -700_000 }), "NOT_OPEN");
 });
 
 test("a guest whose room the group pays for owes no deposit; the others do", async () => {
@@ -245,7 +223,8 @@ test("a guest whose room the group pays for owes no deposit; the others do", asy
   const { bookingId } = await pickUp(groupId, 1);
   assert.deepEqual([(await show(bookingId)).depositDueKobo, (await show(bookingId)).groupId], [0, groupId]);
   await desk.do("reservations.changeGroup", { ...PRIVATE, groupId, version: 1, roomsPaidBy: "guests" });
-  assert.equal((await show(bookingId)).depositDueKobo, VAT(3_500_000));
+  assert.equal((await show(bookingId)).depositDueKobo, 0, "nobody told this guest that they pay now");
+  assert.equal((await show((await pickUp(groupId, 2)).bookingId)).depositDueKobo, VAT(3_500_000));
 });
 
 test("lists come in pages, and nothing about the organizer reaches the audit log, central or the live events", async () => {

@@ -1,24 +1,13 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { once } from "node:events";
 import path from "node:path";
-import readline from "node:readline";
-import { onTestFinished, test } from "vitest";
+import { test } from "vitest";
 import { addNights } from "../src/kernel/nights.ts";
 import { countNights } from "../src/kernel/roomCount.ts";
 import { addBookings, addRooms, newDatabase, TODAY } from "./smallHotel.ts";
 import { tempDir } from "./tempDir.ts";
+import { startDesk } from "./twoDesks.ts";
 
 const NIGHTS = 100;
-
-/** A program that takes a room, and says in its next line how that went. */
-function startDesk(fixture: string, file: string, name: string) {
-  const program = path.join(import.meta.dirname, "fixtures", fixture);
-  const child = spawn(process.execPath, [program, file, name], { stdio: ["pipe", "pipe", "inherit"] });
-  onTestFinished(() => { child.kill(); });
-  const lines = readline.createInterface({ input: child.stdout });
-  return { answer: async () => (await once(lines, "line"))[0] as string, take: (night: string) => child.stdin.write(`${night}\n`) };
-}
 
 /** Two programs ask for the same room at the same moment, a hundred times. Each time exactly one must get it. */
 async function race(fixture: string, dataDir: string) {
@@ -28,7 +17,7 @@ async function race(fixture: string, dataDir: string) {
   for (let n = 0; n < NIGHTS; n++) {
     const answers = Promise.all(desks.map(({ answer }) => answer()));
     // Whoever is asked first has a small lead, so they take turns.
-    for (const desk of n % 2 ? desks : desks.toReversed()) desk.take(addNights(TODAY, n));
+    for (const desk of n % 2 ? desks : desks.toReversed()) desk.tell(addNights(TODAY, n));
     const said = await answers;
     winners.add(said.indexOf("won"));
     assert.deepEqual(said.toSorted(), ["NO_ROOM_LEFT", "won"], `night ${n}`);

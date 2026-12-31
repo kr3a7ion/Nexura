@@ -3,16 +3,17 @@ import * as groupContract from "@hms/contract/reservations/groups";
 import * as contract from "@hms/contract/reservations/reads";
 import { waitlist as waitlistRead } from "@hms/contract/reservations/waitlist";
 import { workingDay } from "../../kernel/businessDate.ts";
+import type { Db } from "../../kernel/db.ts";
 import { freeRooms, shareRooms } from "../../kernel/freeRooms.ts";
 import { addNights } from "../../kernel/nights.ts";
 import { heldRooms } from "../../kernel/roomCount.ts";
 import { vatOn } from "../../kernel/tax.ts";
 import { answer } from "../../runner/reader.ts";
-import { folioOf, paymentsOf } from "../finance/public.ts";
+import { billMoney, extrasOn, findFolio, foliosOf, groupFolioOf, payerNameOf, payerOf, paymentsOn, type Folio } from "../finance/public.ts";
 import { nameKey, phonePart } from "../guests/public.ts";
 import { readHotel } from "../settings/public.ts";
-import { extrasOf, findBooking, summaryOf } from "./bookings.ts";
-import { endingFee } from "./endings.ts";
+import { findBooking, summariesOf, summaryOf } from "./bookings.ts";
+import { endingFee, owedBack } from "./endings.ts";
 import { findGroup, quoteInGroup, stillHeld, summaryOfGroup } from "./groups.ts";
 import { listOf } from "./waitlist.ts";
 
@@ -24,7 +25,7 @@ const bookings = answer(contract.bookings, ({ from, nights, status, limit, after
     .all({ from, until: addNights(from, nights), status: status ?? null, after, limit: limit + 1 }) as { id: string; mark: string }[];
   const page = rows.slice(0, limit);
   return {
-    items: page.map(({ id }) => summaryOf(db, findBooking(db, id)!)),
+    items: summariesOf(db, page.map(({ id }) => findBooking(db, id)!)),
     next: rows.length > limit ? page.at(-1)!.mark : null,
   };
 });
@@ -35,8 +36,20 @@ const search = answer(contract.search, ({ text }, { db }) => {
     WHERE instr(lower(b.number), @text) OR instr(g.name_key, @text) OR instr(lower(g.email), @text) OR (@digits <> '' AND instr(g.phone_key, @digits))
     ORDER BY b.arrival DESC, b.id DESC LIMIT 50`)
     .pluck().all({ text: nameKey(text), digits: phonePart(text) }) as string[];
-  return { items: ids.map((id) => summaryOf(db, findBooking(db, id)!)) };
+  return { items: summariesOf(db, ids.map((id) => findBooking(db, id)!)) };
 });
+
+/** The guest's own bill, then those of companies and the group that pay for some of this stay. */
+function billsOf(db: Db, bookingId: string) {
+  const byGroup = db.prepare(`
+    SELECT DISTINCT f.id FROM folios f WHERE f.group_id IS NOT NULL AND (
+      EXISTS (SELECT 1 FROM room_nights WHERE booking_id = @bookingId AND bill_folio_id = f.id AND charge = 'planned')
+      OR EXISTS (SELECT 1 FROM folio_entries WHERE booking_id = @bookingId AND folio_id = f.id))`).pluck().all({ bookingId }) as string[];
+  return [...foliosOf(db, bookingId), ...byGroup.map((id) => findFolio(db, id)!)].map((folio: Folio) => {
+    const { totalKobo, paidKobo, dueKobo } = billMoney(db, { folioId: folio.id });
+    return { folioId: folio.id, number: folio.number, payer: payerOf(folio), payerName: payerNameOf(db, folio.id), totalKobo, paidKobo, dueKobo };
+  });
+}
 
 const booking = answer(contract.booking, ({ bookingId }, { db }) => {
   const found = findBooking(db, bookingId);
@@ -44,22 +57,23 @@ const booking = answer(contract.booking, ({ bookingId }, { db }) => {
   const summary = summaryOf(db, found);
   const nightList = found.nights.map(({ night, roomId, rateKobo, charge }) => ({ night, roomId, rateKobo, vatKobo: vatOn(db, rateKobo, night), charge }));
   const { depositNights } = readHotel(db).bookingPolicy;
-  const isGroupPaying = found.groupId !== null && findGroup(db, found.groupId)!.roomsPaidBy === "group";
-  const deposit = isGroupPaying ? 0 : addKobo(...nightList.slice(0, depositNights).flatMap(({ rateKobo, vatKobo }) => [rateKobo, vatKobo]));
+  const deposit = addKobo(...nightList.slice(0, depositNights).flatMap(({ rateKobo, vatKobo }, i) => (
+    found.nights[i]!.billFolioId === null ? [rateKobo, vatKobo] : [])));
+  const bills = billsOf(db, bookingId);
   const ending = db.prepare(`
-    SELECT e.reason, e.fee_kobo AS feeKobo, e.kept_kobo AS keptKobo, s.name AS "by", e.ended_at AS at
+    SELECT e.reason, e.fee_kobo AS feeKobo, e.kept_kobo AS keptKobo, e.billed_kobo AS billedKobo, s.name AS "by", e.ended_at AS at
     FROM booking_endings e JOIN staff s ON s.id = e.ended_by WHERE e.booking_id = ?`).get(bookingId) as
-    { reason: string; feeKobo: number; keptKobo: number; by: string; at: number } | undefined;
+    { reason: string; feeKobo: number; keptKobo: number; billedKobo: number; by: string; at: number } | undefined;
   return {
     booking: {
       ...summary,
       ratePlanId: found.ratePlanId,
       nightList,
-      extras: extrasOf(db, found),
-      folioNumber: folioOf(db, bookingId).number,
-      payments: paymentsOf(db, bookingId),
-      depositDueKobo: Math.max(0, deposit - summary.paidKobo),
-      ending: ending ? { ...ending, owedBackKobo: summary.paidKobo - ending.keptKobo } : null,
+      extras: extrasOn(db, { bookingId }, ["planned", "posted", "dropped"]).map(({ description, amountKobo, vatKobo }) => ({ name: description, priceKobo: amountKobo, vatKobo })),
+      bills,
+      payments: paymentsOn(db, bills[0]!.folioId),
+      depositDueKobo: Math.max(0, deposit - bills[0]!.paidKobo),
+      ending: ending ? { ...ending, owedBackKobo: owedBack(db, bookingId) } : null,
     },
   };
 });
@@ -70,12 +84,13 @@ const toAssign = answer(contract.toAssign, ({ from, nights }, { db, now }) => {
     SELECT id FROM bookings b WHERE status = 'confirmed' AND arrival >= ? AND arrival < ?
       AND EXISTS (SELECT 1 FROM room_nights WHERE booking_id = b.id AND occupies = 1 AND room_id IS NULL AND night >= ?)
     ORDER BY arrival, id`).pluck().all(from, addNights(from, nights), today) as string[];
+  const all = ids.map((id) => findBooking(db, id)!);
+  const summaries = summariesOf(db, all);
   return {
-    items: ids.map((id) => {
-      const found = findBooking(db, id)!;
+    items: all.map((found, i) => {
       const left = found.nights.map(({ night }) => night).filter((night) => night >= today);
       const free = freeRooms(db, found.roomTypeId, left);
-      return { booking: summaryOf(db, found), freeRooms: free, split: free.length > 0 ? null : shareRooms(db, found.roomTypeId, left) };
+      return { booking: summaries[i]!, freeRooms: free, split: free.length > 0 ? null : shareRooms(db, found.roomTypeId, left) };
     }),
   };
 });
@@ -111,8 +126,8 @@ const group = answer(groupContract.group, ({ groupId }, { db, now }) => {
       cancelReason: found.cancelReason,
       nightList: found.rooms.map(({ night, roomTypeId, rateKobo, held }) => (
         { night, roomTypeId, rateKobo, held, taken: takenOn.get(groupId, night, roomTypeId) as number, stillHeld: left(night, roomTypeId) })),
-      bookings: ids.map((id) => summaryOf(db, findBooking(db, id)!)),
-      payments: paymentsOf(db, groupId),
+      bookings: summariesOf(db, ids.map((id) => findBooking(db, id)!)),
+      payments: paymentsOn(db, groupFolioOf(db, groupId).id),
     },
   };
 });

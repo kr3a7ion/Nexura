@@ -8,9 +8,9 @@ import { addNights, nightsBetween } from "../../kernel/nights.ts";
 import { heldRooms } from "../../kernel/roomCount.ts";
 import { vatOn } from "../../kernel/tax.ts";
 import type { Context } from "../../runner/handler.ts";
-import { billOf, folioOf } from "../finance/public.ts";
+import { postedMoney, groupFolioOf } from "../finance/public.ts";
 import { quoteStay, shortStayProblem, type Quote } from "../property/public.ts";
-import { withoutDetails } from "./privacy.ts";
+import { withoutDetails } from "../../kernel/privacy.ts";
 
 export interface Group extends Pick<GroupSummary,
   "name" | "kind" | "stage" | "organizer" | "phone" | "email" | "notes" | "contract" | "roomsPaidBy" | "depositPct" | "arrival" | "departure" | "ratePlanId" | "cutoff"> {
@@ -95,6 +95,18 @@ export function stillHeld(db: Db, { id, arrival, departure }: Pick<Group, "id" |
   return (night, roomTypeId) => mine.find((each) => each.night === night && each.roomTypeId === roomTypeId)?.rooms ?? 0;
 }
 
+/** Which of these nights the group still holds a room for. When the group pays for the rooms, those go on its bill, and no others. */
+function heldFor(db: Db, group: Group, roomTypeId: string, nights: readonly string[]): string[] {
+  const left = stillHeld(db, group);
+  return nights.filter((night) => left(night, roomTypeId) > 0);
+}
+
+/** The nights of a new guest, or added to a guest's stay, that the group pays for. */
+export function paidByGroup(db: Db, groupId: string, roomTypeId: string, nights: readonly string[]): string[] {
+  const group = findGroup(db, groupId)!;
+  return group.roomsPaidBy === "group" ? heldFor(db, group, roomTypeId, nights) : [];
+}
+
 /**
  * Prices a stay for one of the group's guests. On a night with a room still held, they pay what was agreed with the
  * group, and a rule or a price set later does not touch it. Any other night is an ordinary sale. `held` are nights
@@ -105,12 +117,12 @@ export function quoteInGroup(
 ): Quote {
   const { roomTypeId, from, nights } = stay;
   const group = findGroup(db, groupId)!;
-  const left = stillHeld(db, group);
-  const promised = new Map(group.rooms.filter((each) => each.roomTypeId === roomTypeId && left(each.night, roomTypeId) > 0)
+  const all = Array.from({ length: nights }, (_, i) => addNights(from, i));
+  const stillPromised = heldFor(db, group, roomTypeId, all);
+  const promised = new Map(group.rooms.filter((each) => each.roomTypeId === roomTypeId && stillPromised.includes(each.night))
     .map(({ night, rateKobo }) => [night, { night, rateKobo, vatKobo: vatOn(db, rateKobo, night) }]));
   // One who stays shorter than the group was promised no exception.
   const isShorter = nights < nightsBetween(group.arrival, group.departure).length;
-  const all = Array.from({ length: nights }, (_, i) => addNights(from, i));
   const wanted = all.filter((night) => !held.includes(night));
   const own = wanted.filter((night) => promised.has(night));
   const tooShort = isShorter ? shortStayProblem(db, roomTypeId, own, nights) : null;
@@ -123,7 +135,8 @@ export function quoteInGroup(
 export function summaryOfGroup(db: Db, group: Group, today: string): GroupSummary {
   const { rooms, cancelledAt, cancelReason: _, ...rest } = group;
   const totalKobo = priceOf(db, rooms);
-  const { paidKobo } = billOf(db, group.id);
+  const folio = groupFolioOf(db, group.id);
+  const { paidKobo } = postedMoney(db, { folioId: folio.id });
   const byDates = group.departure <= today ? "departed" : group.arrival <= today ? "active" : group.stage;
   return {
     ...rest,
@@ -131,7 +144,8 @@ export function summaryOfGroup(db: Db, group: Group, today: string): GroupSummar
     nights: nightsBetween(group.arrival, group.departure).length,
     rooms: roomsOf(rooms),
     releasedAt: releasedAt(rooms),
-    folioNumber: folioOf(db, group.id).number,
+    folioId: folio.id,
+    folioNumber: folio.number,
     totalKobo,
     paidKobo,
     depositDueKobo: cancelledAt !== null ? 0 : Math.max(0, mulRate(totalKobo, group.depositPct * 100) - paidKobo),

@@ -166,7 +166,8 @@ test("40 rooms over 365 nights are counted fast, also in a full hotel", () => {
     .flatMap((n) => Array.from({ length: 122 }, (_, stay) => `${i + 1}${String(n + 1).padStart(2, "0")}-${stay}`))));
   db.exec(`
     WITH RECURSIVE n (i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 364)
-    INSERT INTO room_nights SELECT r.id || '-' || (i / 3), date('${TODAY}', i || ' days'), r.room_type_id, r.id, 1, 1, 'planned' FROM rooms r, n;`);
+    INSERT INTO room_nights (booking_id, night, room_type_id, room_id, rate_kobo, occupies, charge)
+    SELECT r.id || '-' || (i / 3), date('${TODAY}', i || ' days'), r.room_type_id, r.id, 1, 1, 'planned' FROM rooms r, n;`);
   const times = Array.from({ length: 11 }, () => {
     const began = performance.now();
     const counts = countNights(db, TODAY, 365);

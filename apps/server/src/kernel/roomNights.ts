@@ -90,6 +90,8 @@ export interface NightToHold {
   rateKobo: number;
   /** Null when the room is given later. */
   roomId: string | null;
+  /** The bill of the group that pays for it. Without one it goes on the booking's own. */
+  billFolioId?: string | null;
 }
 
 /**
@@ -117,12 +119,12 @@ export function holdNights(context: RoomContext, booking: { bookingId: string; r
       else typeOf.set(roomId, mustBeFree(context, roomId, nights, bookingId));
     }
     const hold = db.prepare(`
-      INSERT INTO room_nights (booking_id, night, room_type_id, room_id, rate_kobo, occupies, charge)
-      VALUES (@bookingId, @night, @roomTypeId, @roomId, @rateKobo, 1, 'planned')
+      INSERT INTO room_nights (booking_id, night, room_type_id, room_id, rate_kobo, bill_folio_id, occupies, charge)
+      VALUES (@bookingId, @night, @roomTypeId, @roomId, @rateKobo, @billFolioId, 1, 'planned')
       ON CONFLICT (booking_id, night) DO UPDATE SET room_type_id = excluded.room_type_id, room_id = excluded.room_id,
-        rate_kobo = excluded.rate_kobo, occupies = 1, charge = 'planned' WHERE charge = 'dropped'`);
-    for (const { night, roomId, rateKobo } of nights) {
-      const { changes } = hold.run({ bookingId, night, roomTypeId: typeOf.get(roomId), roomId, rateKobo });
+        rate_kobo = excluded.rate_kobo, bill_folio_id = excluded.bill_folio_id, occupies = 1, charge = 'planned' WHERE charge = 'dropped'`);
+    for (const { night, roomId, rateKobo, billFolioId = null } of nights) {
+      const { changes } = hold.run({ bookingId, night, roomTypeId: typeOf.get(roomId), roomId, rateKobo, billFolioId });
       if (changes === 0) throw new Error(`Booking ${bookingId} already has the night of ${night}.`);
     }
   });

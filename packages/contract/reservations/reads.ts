@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PAYERS } from "../finance/bills.ts";
 import { PAYMENT_METHODS } from "../finance/payments.ts";
 import { Id, Night } from "../property/fields.ts";
 import { PAGE, pageOf, read } from "../read.ts";
@@ -17,9 +18,12 @@ export const BookingSummary = z.object({
   /** Empty while it has no room. With more than one, the guest moves on each `from` after the first. */
   rooms: z.array(Part),
   adults: z.int(), children: z.int(), source: z.enum(SOURCES), eta: z.string(), requests: z.string(),
-  /** The bill so far and the nights to come, with tax. */
+  /** The whole stay with tax, whoever pays: what was charged, and what is still to come. */
   totalKobo: z.int(),
+  /** On the guest's own bill, and on a company's bill for this stay. */
   paidKobo: z.int(),
+  /** What the guest's own bill still asks for. Below zero: to give back. */
+  dueKobo: z.int(),
 });
 export type BookingSummary = z.infer<typeof BookingSummary>;
 
@@ -52,13 +56,16 @@ export const booking = read({
       })),
       /** Prices for the whole stay. */
       extras: z.array(z.object({ name: z.string(), priceKobo: z.int(), vatKobo: z.int() })),
-      folioNumber: z.string(),
+      /** The guest's own bill first, then those of a company or the group that pay for some of the stay. The totals are of the whole bill. */
+      bills: z.array(z.object({
+        folioId: z.string(), number: z.string(), payer: z.enum(PAYERS), payerName: z.string(), totalKobo: z.int(), paidKobo: z.int(), dueKobo: z.int(),
+      })),
       payments: z.array(z.object({
         id: z.string(), amountKobo: z.int(), method: z.enum(PAYMENT_METHODS), reference: z.string(), by: z.string(), at: z.int(),
       })),
-      /** What the hotel's terms still ask for before keys are given. 0 when a group pays for the room. */
+      /** What the hotel's terms still ask for before keys are given, for the nights that the guest pays. */
       depositDueKobo: z.int(),
-      ending: z.object({ reason: z.string(), feeKobo: z.int(), keptKobo: z.int(), owedBackKobo: z.int(), by: z.string(), at: z.int() }).nullable(),
+      ending: z.object({ reason: z.string(), feeKobo: z.int(), keptKobo: z.int(), billedKobo: z.int(), owedBackKobo: z.int(), by: z.string(), at: z.int() }).nullable(),
     }).nullable(),
   }),
 });
@@ -93,6 +100,8 @@ export const endQuote = read({
       feeKobo: z.int(),
       /** The part of the fee that the guest's payments cover. */
       keptKobo: z.int(),
+      /** The whole fee, on the bill of the group or company that paid for the first night. Then the guest pays none. */
+      billedKobo: z.int(),
       owedBackKobo: z.int(),
     }).nullable(),
   }),

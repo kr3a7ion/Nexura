@@ -3,10 +3,11 @@ import { workingDay } from "../../../kernel/businessDate.ts";
 import { addNights, nightsBetween, sayNight } from "../../../kernel/nights.ts";
 import { dropNights, giveRoom, holdNights, swapRooms as swapNights } from "../../../kernel/roomNights.ts";
 import { handle } from "../../../runner/handler.ts";
+import { billMoney, foliosOf, groupFolioOf, mustBeWithinCredit, returnUnspent } from "../../finance/public.ts";
 import { quoteStay, shortStayProblem } from "../../property/public.ts";
-import { changeBooking as change, getCurrentBooking, moneyOf, type Booking } from "../bookings.ts";
-import { lateRateAfterMove } from "../endings.ts";
-import { quoteInGroup } from "../groups.ts";
+import { changeBooking as change, getCurrentBooking, type Booking } from "../bookings.ts";
+import { lateAfterChange } from "../endings.ts";
+import { paidByGroup, quoteInGroup } from "../groups.ts";
 import { mustCost, mustFitIn, placeBooking, roomFinder } from "../newBooking.ts";
 
 const createBooking = handle(contract.createBooking, (input, context) => {
@@ -39,11 +40,15 @@ const changeDates = handle(contract.changeDates, (input, context) => {
   const tooShort = wanted.length < held.length ? shortStayProblem(db, roomTypeId, wanted, wanted.length) : null;
   if (tooShort) throw refuse("NOT_FOR_SALE", tooShort);
 
+  const [own, ...others] = foliosOf(db, bookingId);
+  const companies = others.map((folio) => ({ folio, owed: billMoney(db, { folioId: folio.id }).dueKobo }));
+
   const after = change(context, booking, () => {
     dropNights(db, bookingId, booking.arrival, arrival);
     dropNights(db, bookingId, departure);
-    db.prepare("UPDATE bookings SET arrival = ?, departure = ?, late_rate_kobo = ? WHERE id = ?")
-      .run(arrival, departure, lateRateAfterMove(db, booking, now), bookingId);
+    const late = lateAfterChange(db, booking, now);
+    db.prepare("UPDATE bookings SET arrival = ?, departure = ?, late_rate_kobo = ?, late_folio_id = ? WHERE id = ?")
+      .run(arrival, departure, late.rateKobo, late.folioId, bookingId);
     if (added.length === 0) return;
 
     const stay = { ratePlanId, roomTypeId, from: arrival, nights: input.nights };
@@ -54,17 +59,27 @@ const changeDates = handle(contract.changeDates, (input, context) => {
     if (rooms.length > 0 && first.roomId === null && added.length < input.nights) {
       throw refuse("NOT_ONE_ROOM", "Give the booking a room for the nights it has first.");
     }
+    // A group pays for the nights it still holds. Any other added night is the guest's own, until someone moves it.
+    const paidNights = groupId === null ? [] : paidByGroup(db, groupId, roomTypeId, added);
+    const groupFolioId = groupId === null ? null : groupFolioOf(db, groupId).id;
     const roomOn = roomFinder(context, rooms, roomTypeId);
     const beside = (night: string) => (night < first.night ? first.roomId : last.roomId);
     holdNights({ db, today, refuse }, {
       bookingId, roomTypeId,
       nights: quote.nights.filter(({ night }) => !isHeld(night))
-        .map(({ night, rateKobo }) => ({ night, rateKobo, roomId: rooms.length > 0 ? roomOn(night) : beside(night) })),
+        .map(({ night, rateKobo }) => ({
+          night, rateKobo, roomId: rooms.length > 0 ? roomOn(night) : beside(night), billFolioId: paidNights.includes(night) ? groupFolioId : null,
+        })),
     });
     db.prepare("UPDATE bookings SET rate_plan_id = ? WHERE id = ?").run(ratePlanId, bookingId);
   });
-  const { totalKobo } = moneyOf(db, after);
+  returnUnspent(context, own);
+  const { totalKobo } = billMoney(db, { bookingId });
   mustCost(context, totalKobo, input.totalKobo);
+  // A company pays no added night, but it may pay an extra that costs more on a longer stay.
+  for (const { folio, owed } of companies) {
+    mustBeWithinCredit(context, folio.accountId!, billMoney(db, { folioId: folio.id }).dueKobo - owed);
+  }
   return { version: after.version, totalKobo };
 });
 

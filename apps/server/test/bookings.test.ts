@@ -52,7 +52,7 @@ test("a booking with a room, extras and a deposit reads back whole", async () =>
   bookingRead.result.parse({ booking });
   assert.deepEqual(booking.rooms, [{ roomId: roomIds["102"], number: "102", from: today, until: night(2) }]);
   assert.deepEqual(
-    [booking.status, booking.guestName, booking.isVip, booking.arrival, booking.departure, booking.eta, booking.requests, booking.folioNumber],
+    [booking.status, booking.guestName, booking.isVip, booking.arrival, booking.departure, booking.eta, booking.requests, booking.bills[0].number],
     ["confirmed", "Ngozi Eze", true, today, night(2), "15:30", "Quiet side", "FO-2801"]);
   assert.deepEqual([booking.totalKobo, booking.paidKobo, booking.depositDueKobo], [totalKobo, 2_000_000, VAT(3_500_000) - 2_000_000]);
   assert.deepEqual(booking.extras.map(({ name, priceKobo }: any) => [name, priceKobo]), [["Breakfast", 900_000], ["Fruit basket", 350_000]]);
@@ -301,7 +301,7 @@ test("live events about bookings and guests say what changed, and nothing about 
   await desk.do("guests.mergeGuests", { keepId: (await reserve({ arrival: night(3) })).guestId, dropId: other.guestId, reason: "SECRET-JOIN" });
   const count = countRows(server.db, "events") - before;
   const heard = await Promise.all(Array.from({ length: count }, () => stream.next()));
-  assert.deepEqual(new Set(heard.map((each) => each!.data.record)), new Set(["booking", "guest", "guestNote", "folio", "payment"]));
+  assert.deepEqual(new Set(heard.map((each) => each!.data.record)), new Set(["booking", "guest", "guestNote", "folio", "document", "payment", "paymentAllocation"]));
   for (const { data } of heard as { data: object }[]) assert.deepEqual(Object.keys(data).sort(), ["at", "epoch", "id", "record", "seq", "topic", "version"]);
   assert.doesNotMatch(JSON.stringify(heard), /secret|ngozi|0803|BK-|G-0/i);
 });
