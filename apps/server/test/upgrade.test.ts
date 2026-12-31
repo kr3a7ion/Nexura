@@ -113,7 +113,7 @@ test("groups and the waiting list arrive in a hotel with bookings and money, and
 test("bills arrive in a hotel with deposits, a late fee and a group that pays for its rooms", () => {
   const { db, migrate } = openOlder("0006");
   addRooms(db, { Standard: ["101", "102", "103"], Deluxe: ["201"] });
-  addBookings(db, ["A", "B", "C", "D", "E"]);
+  addBookings(db, ["A", "B", "C", "D", "E", "F"]);
   const [next, after] = [addNights(TODAY, 1), addNights(TODAY, 2)];
   db.exec(`
     UPDATE hotel SET business_date = '${TODAY}';
@@ -127,12 +127,14 @@ test("bills arrive in a hotel with deposits, a late fee and a group that pays fo
     UPDATE bookings SET group_id = 'H' WHERE id = 'C';
     UPDATE bookings SET status = 'cancelled' WHERE id = 'D';
     UPDATE bookings SET group_id = 'R', late_rate_kobo = 3000000 WHERE id = 'E';
+    UPDATE bookings SET group_id = 'R', created_at = 6 WHERE id = 'F';
     INSERT INTO folios VALUES ('fa', 'FO-A', 'A', NULL, 7), ('fb', 'FO-B', 'B', NULL, 7), ('fc', 'FO-C', 'C', NULL, 7), ('fd', 'FO-D', 'D', NULL, 7), ('fg', 'FO-GRP-001', NULL, 'G', 7), ('fh', 'FO-GRP-002', NULL, 'H', 7),
-      ('fe', 'FO-E', 'E', NULL, 7), ('fr', 'FO-GRP-003', NULL, 'R', 7);
+      ('fe', 'FO-E', 'E', NULL, 7), ('ff', 'FO-F', 'F', NULL, 7), ('fr', 'FO-GRP-003', NULL, 'R', 7);
     INSERT INTO room_nights VALUES ('A', '${TODAY}', 'Standard', '101', 3500001, 1, 'planned'), ('B', '${TODAY}', 'Deluxe', '201', 3000000, 1, 'planned'),
       ('B', '${next}', 'Standard', NULL, 3000000, 1, 'planned'), ('B', '${after}', 'Standard', NULL, 3500000, 1, 'planned'),
       ('C', '${TODAY}', 'Standard', NULL, 3000000, 1, 'planned'), ('D', '${TODAY}', 'Standard', NULL, 3500000, 0, 'dropped'),
-      ('E', '${TODAY}', 'Standard', '103', 3000000, 1, 'planned'), ('E', '${after}', 'Standard', '103', 3500000, 1, 'planned');
+      ('E', '${TODAY}', 'Standard', '103', 3000000, 1, 'planned'), ('E', '${after}', 'Standard', '103', 3500000, 1, 'planned'),
+      ('F', '${TODAY}', 'Standard', '102', 3500000, 1, 'planned');
     INSERT INTO booking_extras VALUES ('A', 0, 'Breakfast', 450000, 'night'), ('D', 0, 'Breakfast', 450000, 'night');
     INSERT INTO payments VALUES ('p1', 2000000, 'cash', '', '${TODAY}', 7, 'test'), ('p2', 900000, 'card', 'POS 1', '${TODAY}', 8, 'test'), ('p3', 1750000, 'cash', '', '${TODAY}', 9, 'test');
     INSERT INTO payment_allocations VALUES ('p1', 'fa', 2000000), ('p2', 'fg', 900000), ('p3', 'fd', 1750000);
@@ -155,6 +157,7 @@ test("bills arrive in a hotel with deposits, a late fee and a group that pays fo
   assert.deepEqual(money("fc"), [VAT(3_000_000), 0, VAT(3_000_000)], "these guests pay for themselves");
   assert.deepEqual(money("fr"), [VAT(3_000_000), 0, VAT(3_000_000)], "a room picked up before the release is still the group's to pay");
   assert.deepEqual(money("fe"), [VAT(3_500_000), 0, VAT(3_500_000)]);
+  assert.deepEqual(money("ff"), [VAT(3_500_000), 0, VAT(3_500_000)], "a guest who joined after the release pays for themselves");
   assert.deepEqual(db.prepare("SELECT id, late_folio_id FROM bookings WHERE late_rate_kobo IS NOT NULL").raw().all(), [["E", "fr"]], "and so is the late fee");
   assert.deepEqual(money("fd"), [1_075_000, 1_750_000, -675_000]);
 

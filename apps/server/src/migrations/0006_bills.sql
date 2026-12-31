@@ -49,7 +49,9 @@ UPDATE room_nights SET bill_folio_id = (
     JOIN groups g ON g.id = b.group_id AND g.rooms_paid_by = 'group'
     JOIN group_rooms p ON p.group_id = g.id AND p.night = room_nights.night
     JOIN folios f ON f.group_id = g.id
-  WHERE b.id = room_nights.booking_id AND p.room_type_id = b.room_type_id)
+  WHERE b.id = room_nights.booking_id AND p.room_type_id = b.room_type_id
+    -- After the release, a new guest of the group paid for themselves.
+    AND (p.released_at IS NULL OR b.created_at <= p.released_at))
 WHERE charge = 'planned';
 
 ALTER TABLE booking_extras ADD COLUMN bill_folio_id TEXT REFERENCES folios (id);
