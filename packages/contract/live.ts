@@ -4,6 +4,9 @@ import type { Audience } from "./command.ts";
 /** The lists a change can belong to, and who hears of it. */
 export const TOPICS: Readonly<Record<string, Audience>> = {
   hotel: "everyone",
+  staff: ["staff-directory", "user-management", "department-levels"],
+  roles: ["settings-roles", "user-management", "staff-directory"],
+  devices: ["device-management"],
 };
 
 /**
@@ -12,7 +15,11 @@ export const TOPICS: Readonly<Record<string, Audience>> = {
  *
  * - "reload": load everything again. Also the first message to a new screen.
  * - "change": LiveChange below. Read the record to see its content.
+ * - "access": what this person may open has changed, or may have changed while the stream was
+ *   away. Ask who you are again (people/me), and drop the lists that are closed now.
  * - "heartbeat": every 15 seconds. After 35 seconds without one, the server is out of reach.
+ *
+ * The stream ends when the person is no longer signed in. A person has at most ten at once.
  */
 export const LiveChange = z.object({
   epoch: z.string(),

@@ -35,14 +35,14 @@ function continues(db: Db, mark: Mark | null): boolean {
   return db.prepare("SELECT 1 FROM audit_log WHERE n = ? AND hash = ?").get(mark.n, mark.hash) !== undefined;
 }
 
-/** Starts a new life of the database. Screens load everything again, and so will central. */
+/** Starts a new life of the database. Everyone signs in again, screens load everything again, and so will central. */
 function beginEpoch(db: Db): void {
   const epoch = crypto.randomUUID();
   const at = Date.now();
   immediateTransaction(db, () => {
     const afterSeq = db.prepare("SELECT coalesce(max(seq), 0) FROM sqlite_sequence WHERE name = 'outbox'").pluck().get();
     db.prepare("INSERT INTO epochs (epoch, started_at, after_seq) VALUES (?, ?, ?)").run(epoch, at, afterSeq);
-    db.exec("DELETE FROM outbox; DELETE FROM events;");
+    db.exec("DELETE FROM outbox; DELETE FROM events; DELETE FROM sessions;");
     addAuditLine(db, {
       at, epoch, command: "server.newEpoch",
       personId: null, deviceId: null, requestId: null, record: null, recordId: null, before: null, after: null,

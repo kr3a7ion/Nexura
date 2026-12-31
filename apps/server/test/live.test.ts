@@ -2,36 +2,13 @@ import assert from "node:assert/strict";
 import { ServerResponse } from "node:http";
 import net from "node:net";
 import { onTestFinished, test, vi } from "vitest";
+import { openStream, type Message } from "./stream.ts";
 import { tempDir } from "./tempDir.ts";
 import { manager, testParts } from "./testParts.ts";
 import { countRows, currentEpoch, send, setName, startTestServer, type TestServer } from "./testServer.ts";
 
-interface Message { id?: string; event: string; data: any }
-
-/** Reads a stream the way a browser does. */
-async function listen(server: TestServer, { person = "manager", after }: { person?: string; after?: string } = {}) {
-  const cut = new AbortController();
-  onTestFinished(() => cut.abort());
-  const headers: Record<string, string> = { "x-test-person": person };
-  if (after) headers["last-event-id"] = after;
-  const res = await fetch(`${server.url}/v1/live`, { headers, signal: cut.signal });
-  assert.equal(res.status, 200);
-  assert.match(res.headers.get("content-type") ?? "", /^text\/event-stream/);
-
-  const messages = (async function* (): AsyncGenerator<Message> {
-    let text = "";
-    for await (const chunk of res.body!.pipeThrough(new TextDecoderStream())) {
-      const parts = (text + chunk).split("\n\n");
-      text = parts.pop()!;
-      for (const part of parts) {
-        const fields = Object.fromEntries(part.split("\n").map((line) => line.split(/: (.*)/s).slice(0, 2)));
-        yield { id: fields.id, event: fields.event, data: JSON.parse(fields.data) };
-      }
-    }
-  })();
-  const next = async () => (await messages.next()).value as Message | undefined;
-  return { next, cut: () => cut.abort() };
-}
+const listen = (server: TestServer, { person = "manager", after }: { person?: string; after?: string } = {}) =>
+  openStream(server.url, { "x-test-person": person, ...(after && { "last-event-id": after }) });
 
 const changes = (messages: (Message | undefined)[]) => messages.map((message) => message?.data.version);
 
@@ -111,7 +88,8 @@ test("a person hears only the topics they may open, and nothing about unknown on
   await open.manager.next();
   await open.cleaner.next();
 
-  insert.run(currentEpoch(server.db), "no-such-topic", 1);
+  // The last three are names that every JavaScript object has something under.
+  for (const topic of ["no-such-topic", "toString", "constructor", "__proto__"]) insert.run(currentEpoch(server.db), topic, 1);
   await setName(server, 1, "One");
   assert.deepEqual(changes([await open.manager.next()]), [2]);
 
@@ -121,7 +99,7 @@ test("a person hears only the topics they may open, and nothing about unknown on
 
 test("a stream ends when its person is no longer signed in, without telling them of the next change", async () => {
   let signedIn = true;
-  const access = { identify: () => (signedIn ? manager : null) };
+  const access = () => ({ identify: () => (signedIn ? manager : null), deviceOf: () => null });
   const server = await startTestServer(tempDir(), { ...testParts, access, heartbeatMs: 50 });
   const stream = await listen(server);
   await stream.next();
@@ -135,12 +113,13 @@ test("a stream ends when its person is no longer signed in, without telling them
 
 test("an error while serving a stream ends that stream, not the server, and not the command", async () => {
   let broken = false;
-  const access = {
+  const access = () => ({
+    deviceOf: () => null,
     identify: (req: { headers: Record<string, unknown> }) => {
       if (broken && req.headers["x-test-person"] === "cleaner") throw new Error("broken");
       return manager;
     },
-  };
+  });
   for (const heartbeatMs of [50, 60_000]) {
     broken = false;
     const server = await startTestServer(tempDir(), { ...testParts, access, heartbeatMs });

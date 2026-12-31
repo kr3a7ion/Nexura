@@ -11,7 +11,7 @@ export interface AppOptions {
   db: Db;
   log: Logger;
   version: string;
-  /** The commands and the live stream. */
+  /** The commands, the reads and the live stream. */
   api: Router;
 }
 
@@ -22,6 +22,10 @@ export function createApp({ db, log, version, api }: AppOptions): Express {
   // Before the body is read, so that a refused body still has an id and a log line.
   app.use(requestId);
   app.use(requestLog(log));
+  app.use((_req, res, next) => {
+    res.set({ "cache-control": "no-store", "x-content-type-options": "nosniff" });
+    next();
+  });
   app.use(readBody);
 
   app.get("/v1/health", health(db, version));

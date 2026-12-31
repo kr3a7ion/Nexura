@@ -8,6 +8,13 @@ export const EPOCH_HEADER = "x-hms-epoch";
 /** Who may do or hear something: whoever can open one of these screens, or everyone who is signed in. */
 export type Audience = readonly string[] | "everyone";
 
+/**
+ * Who may give a command. Besides an audience:
+ * - "self": anyone signed in, also with a temporary password. For a person's own sign-in.
+ * - "public": no sign-in is needed. Only for signing in and first-run setup.
+ */
+export type Callers = Audience | "self" | "public";
+
 /** Codes a command may refuse with, and the HTTP status of each. */
 export type Refusals = Readonly<Record<string, 400 | 401 | 403 | 404 | 409 | 422 | 429>>;
 
@@ -15,7 +22,7 @@ export type Refusals = Readonly<Record<string, 400 | 401 | 403 | 404 | 409 | 422
 export interface Command<Input extends z.ZodType = z.ZodType, Result extends z.ZodType = z.ZodType, R extends Refusals = Refusals> {
   /** <department>.<action>. It never changes: a different command gets a different name. */
   name: string;
-  screens: Audience;
+  screens: Callers;
   input: Input;
   result: Result;
   refusals: R;
@@ -31,6 +38,12 @@ export const COMMON_REFUSALS = {
   INVALID_INPUT: 400,
   NOT_SIGNED_IN: 401,
   NOT_ALLOWED: 403,
+  /** Signed in with a temporary password: choose your own first. */
+  MUST_CHANGE_PASSWORD: 403,
+  /** The request comes from a page the server did not send. */
+  WRONG_ORIGIN: 403,
+  /** From another computer, only HTTPS will do: anyone on the network could read the password. */
+  HTTPS_REQUIRED: 403,
   /** This key was used for something else. */
   KEY_REUSED: 409,
   /** It ran before, and its answer held a secret that was not kept. */

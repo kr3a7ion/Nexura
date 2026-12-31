@@ -18,7 +18,7 @@ export interface TestServer {
 const silent = pino({ level: "silent" });
 
 export async function startTestServer(dataDir: string, parts: Parts = testParts, log: Logger = silent): Promise<TestServer> {
-  const config = { dataDir, host: "127.0.0.1", port: 0, logLevel: "info" };
+  const config = { dataDir, host: "127.0.0.1", port: 0, addresses: [], logLevel: "info" };
   const { port, stop } = await startServer(config, log, parts);
   const db = openDatabase(path.join(dataDir, "hotel.db"));
   let stopped: Promise<void> | undefined;
@@ -50,7 +50,7 @@ export async function send(server: TestServer, name: string, input: unknown, opt
   const { person = "manager", key = `test-key-${++keys}`, epoch = currentEpoch(server.db) } = options;
   const res = await fetch(`${server.url}/v1/commands/${name}`, {
     method: "POST",
-    headers: { "content-type": "application/json", "x-test-person": person, [KEY_HEADER]: key, [EPOCH_HEADER]: epoch },
+    headers: { "content-type": "application/json", origin: server.url, "x-test-person": person, [KEY_HEADER]: key, [EPOCH_HEADER]: epoch },
     body: JSON.stringify(input),
   });
   return { status: res.status, body: (await res.json()) as any };

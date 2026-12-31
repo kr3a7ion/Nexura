@@ -6,6 +6,7 @@ import { loadConfig } from "../src/config.ts";
 test("needs only the data folder, and listens to this computer alone until told otherwise", () => {
   assert.deepEqual(loadConfig({ HMS_DATA_DIR: "data" }), {
     dataDir: path.resolve("data"),
+    addresses: [],
     host: "127.0.0.1",
     port: 4100,
     logLevel: "info",
@@ -25,4 +26,12 @@ test("names the setting that is missing or wrong", () => {
   assert.throws(() => loadConfig({ HMS_DATA_DIR: "data", HMS_PORT: "" }), /HMS_PORT/);
   assert.throws(() => loadConfig({ HMS_DATA_DIR: "data", HMS_PORT: "70000" }), /HMS_PORT/);
   assert.throws(() => loadConfig({ HMS_DATA_DIR: "data", HMS_LOG_LEVEL: "loud" }), /HMS_LOG_LEVEL/);
+});
+
+test("the addresses staff open are cut down to what a browser names, and a wrong one is refused", () => {
+  const { addresses } = loadConfig({ HMS_DATA_DIR: "data", HMS_ADDRESSES: "https://Hotel.example:443/login, https://10.0.0.5:4100" });
+  assert.deepEqual(addresses, ["https://hotel.example", "https://10.0.0.5:4100"]);
+  for (const wrong of ["hotel.example", "ftp://hotel.example", "*"]) {
+    assert.throws(() => loadConfig({ HMS_DATA_DIR: "data", HMS_ADDRESSES: wrong }), /HMS_ADDRESSES/);
+  }
 });

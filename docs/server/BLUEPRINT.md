@@ -173,7 +173,7 @@ Two servers never run side by side in a hotel. The old one is only a reference. 
 | Hotel database | **SQLite**, WAL mode, `synchronous=FULL`, one server process | One file, no database service to install, patch or repair at 2 a.m., and simple backup. SQLite allows [one writer at a time](https://www.sqlite.org/wal.html). That suits one hotel, and it makes the last-room rule easy to prove. PostgreSQL is stronger with many writers and several servers, which one hotel PC does not have. **Turn back to PostgreSQL if** the load test in Part 9 shows a normal command slower than 100 ms with 40 desks. |
 | Driver | better-sqlite3 13 | Ready-made Windows files [ship in the package](https://www.github.com/WiseLibs/better-sqlite3/releases). Node's own SQLite is still a [release candidate](https://dev.to/fullstackschool/is-nodesqlite-ready-for-production-on-node-26-42mj) in version 26. |
 | Central database | **PostgreSQL 18** | Many hotels write at once. Supported to [November 2030](https://www.postgresql.org/support/versioning). |
-| Tables and queries | Drizzle 0.45, with migrations written as plain SQL files | Comes in with the first department that has many columns to read (Part 3). The runner's own tables need a dozen fixed statements, for which it would only be another layer. Version 1.0 is still a [release candidate](https://orm.drizzle.team/docs/latest-releases); do not adopt it until it is final. |
+| Tables and queries | Plain SQL, in migrations and in queries. **No Drizzle** (decided in Part 3) | The tables are written as SQL migrations, so Drizzle would need every table described a second time, and nothing would check that the two agree. The hard queries (counting rooms, holds, one-person-one-row rules) are SQL either way. Every query runs in the tests against a real database file, which finds a wrong column. A handler gives its rows a type once, at the query. |
 | Checking input | zod 4, in the shared contract | One definition gives the check, the type and the API document. |
 | Live updates | Server-sent events (section 6.3) | One-way, plain HTTP, reconnects by itself. WebSocket adds a second protocol, and screens already send through commands. |
 | Background jobs | A `jobs` table and one worker loop in the server | Survives a restart. Redis or a queue product is one more thing to break. |
@@ -313,7 +313,6 @@ apps/server/src/
   kernel/      db, tx, ledger, tax, roomNights, businessDate, numbers, notify
   modules/
     frontOffice/
-      schema.ts      tables this module owns
       rules.ts       pure functions, no database
       commands/      checkIn.ts, checkOut.ts ...
       queries.ts     lists and details for screens
@@ -332,9 +331,9 @@ A module writes only its own tables. When check-in needs a room marked occupied,
 
 1. Find the session and device. Refuse if ended.
 2. Check access (4.10) and the input's shape.
-3. Do slow, private work: hash a new password. Hashing inside the lock would hold up every desk. (Part 3 adds this step with the first password.)
+3. Compare the epoch. If the command has slow, private work, such as hashing a password, look up the idempotency key, do that work, and then repeat steps 1 and 2, because access may have ended meanwhile. Hashing inside the lock would hold up every desk.
 4. `BEGIN IMMEDIATE`, which takes the one write lock.
-5. Compare the epoch, then look up the idempotency key. If this command already ran, return the first answer.
+5. Look up the idempotency key. If this command already ran, return the first answer.
 6. Run the command. It reads, decides and writes. It never waits for the network.
 7. Write the audit line, outbox rows, live events and jobs. A handler reports each record it changed; the runner writes the rest, so no handler can forget one.
 8. Commit, then note the last audit line in the mark file (7.1). Only now is the answer sent.
@@ -463,6 +462,7 @@ Rows a person edits have a `version` number. A form sends the version it opened 
 - **Refusals are not saved.** The transaction is rolled back, so the same press can be tried again. After any definite refusal the client makes a new key, because the input will change.
 - The same key with different input, or from another person, is refused (`KEY_REUSED`). Secrets are left out of the comparison: from the hash of a short code, the code could be guessed.
 - **Secrets are never saved.** The contract marks fields (3.2) such as temporary passwords, the owner's reset code, the rescue code, door codes and guest links as secret. Outside their own hashed or encrypted field, they are left out of saved answers, approvals, audit lines, logs and the outbox. A repeat of such a command answers `ALREADY_DONE`: "Already done. Make a new code if you did not see it."
+- **Signing in uses a new key for every send.** Its answer is a cookie, which cannot be repeated, so the same key gets `ALREADY_DONE`. Before the live stream is open, the epoch comes from `GET /v1/setup/start`, which needs no sign-in.
 - After a restore, an old key arrives with an old epoch. The server answers `SERVER_RESTORED` and the screen says what to check (section 8.4). It does not try again by itself.
 
 ### 4.9 Errors and lists
@@ -492,11 +492,25 @@ Lists return `{ items, next }`. `next` is a marker for the following page, not a
 
 Access is data, in three layers. All must allow it.
 
-1. **Screens.** `role_screens` says which screens a role opens; `person_blocks` takes screens away from one person (`UI/mock/roleAccess.ts`, `UI/mock/staff.ts:84-89`). **A command names the screens it belongs to, and whoever can open one of them may call it.** When a manager changes screen access, the server follows with no second list to maintain.
+1. **Screens.** Which departments and screens a role opens at the start is in `packages/contract/people/departments.ts`, the same list the menus use. `role_departments` and `role_closed_screens` hold only what a manager changed, so an update can bring a new screen without touching a hotel's choices. `person_blocks` takes screens away from one person (`UI/mock/roleAccess.ts`, `UI/mock/staff.ts:84-89`). **A command names the screens it belongs to, and whoever can open one of them may call it.** When a manager changes screen access, the server follows with no second list to maintain.
 2. **Duty.** Some commands also need a level or post: Finance to close the day, a store's keeper for a count, a supervisor to verify a job. These rules are in code, copied from the mock files.
 3. **Separation.** Nobody approves their own request, inspects the room they cleaned, or signs both sides of a delivery.
 
-**A change works at once, also for people already signed in.** Every request and every live event is checked against today's access. Changing someone's access sends their open screens an `access` event; they drop the lists they may no longer see and load the rest again. Closing an account, resetting a password or ending a session closes its live stream immediately. The last manager account cannot be removed or lose the access screen.
+**A change works at once, also for people already signed in.** Every request and every live event is checked against today's access. Changing someone's access sends their open screens an `access` event; they drop the lists they may no longer see and load the rest again. Closing an account, resetting a password or ending a session closes its live stream immediately. Managers open everything, always, so nobody can close the access screen to them. The hotel cannot lose its last manager: only a hotel manager who is signed in can close another one's account or change their role, and nobody can do it to themselves.
+
+Who may give a command is one of four: whoever opens a named screen; everyone signed in; "self", which also works with a temporary password (only for one's own sign-in); and "public" (signing in, the reset code, and creating the owner). A test holds the full list of the last three, so that none is added by accident.
+
+**Where the server is stricter than the mock files** (the front end must follow in Part 4c):
+
+- Only a manager resets HR's password. The mock lets IT do it (`UI/mock/accounts.ts:137`), and IT could then sign in as HR and change roles.
+- Only a hotel manager resets the password of someone at level Manager, marks a manager, IT or HR as left, or changes a hotel manager's level. The mock lets HR do all three.
+- A department's manager cannot open a screen again that HR or a hotel manager closed for a person.
+- Only a department's manager, HR, IT and hotel managers read the staff list with its blocked screens. The Department team screen is open to everyone, but the server refuses its list to ordinary staff.
+- "HR" means the HR sign-in role, not the department on the staff record.
+- Changing someone's role works at once, not at their next sign-in.
+- "Remove a new account" works only if the person has never signed in. In the mock it also works after a password reset.
+- Common passwords, and ones with the username in them, are refused.
+- The owner exists from the first step of setup, and the reset code is shown then. The other steps are done as a signed-in manager.
 
 ### 4.11 Approvals
 
@@ -583,22 +597,69 @@ Appendix A gives every front end record file and the table it goes to. Four rule
 
 ---
 
+### 5.5 New features: planned, waiting for approval of the drawings
+
+Gideon asked for these on 31 December 2026. **Nothing here is built before he approves the drawings**, and names of screens and the exact words come from those. They are in Parts 18b, 22b and 22c.
+
+**The gate log (Part 18b)**
+
+| Table | Holds |
+|---|---|
+| `car_visits` | One row for each visit: id (made by the tablet), plate as typed, plate in capitals without spaces or dashes (for searching), make, colour, kind of visitor, gate card number, time and officer in, time and officer out, added late (yes or no), booking. Each time is kept twice: the tablet's and the server's. |
+| `gate_cards` | Number, and whether it is stopped, with when, who and why. IT or a manager sets the range of numbers. "In use" is not stored: it is a visit with this card and no time out. |
+| `gate_questions` | Plate, who asked and when, the booking it is about, the answer, who gave it and when, when it went to the supervisor. |
+| `security_posts` | The post of each person in Security, such as gate officer or supervisor, with who set it. |
+
+- **At check-in** the desk types the first characters of the plate. The server searches the cars that are inside now and answers at most eight, with plate, make, colour and time in. Choosing one links the visit to the booking.
+- **No match** sends a question to the gate, "This car is at the desk and not in the log", which the officer answers in one of three ways. After 10 minutes without an answer, a job passes it to the security supervisor. The question never holds up the check-in.
+- **What each post reads.** A post narrows the screens of the Security role; a person with no post has the gate officer's. **A gate officer never receives a guest's name, room or bill.** The gate has reads of its own whose declared answer lacks these fields, so the server cannot send them by mistake and the screen has nothing to hide. A question to the gate holds the plate, not the booking or a link to it. The same holds for live events, search results and error details.
+- Plates tell where a person was, so they are personal data (9.4). Proposed: removed 90 days after the visit, as a setting.
+
+**The gate tablet works while the server is away.** This is the **one exception** to "actions stop when the server can't be reached" (8.2). Cars do not wait for a server, and the exception is safe because:
+
+1. **It only adds.** A car came in, or a car went out. Neither uses up something another desk could sell, and neither depends on what others did meanwhile.
+2. **Each entry has its own id, made on the tablet.** Sending it twice saves it once, also after 7 days and also after a restore. So these two commands do not use the epoch: a restored server needs the entries again.
+3. **Both times are kept.** The tablet's clock says when it happened, and the server's when it arrived. If the clocks differ by more than two minutes, the entry is marked.
+4. **What happened is never refused.** If one card was given twice, or a car went out that never came in, the server keeps both and tells the supervisor.
+
+The tablet has a token that can only send gate entries, like a signing tablet (10.5). So entries still arrive if the officer's session ended meanwhile; they name the officer who was signed in when the server was lost.
+
+Offline it may **never**: sign in another person, search bookings or old visits, answer a question, stop or free a card, or change or delete an entry that was sent. A person who takes over offline is written as "not confirmed", and the supervisor confirms them later. It shows how many entries wait. It keeps only cars now inside and entries not yet sent. Opening the page offline needs HTTPS (Part 4a), and Android may clear a browser's storage, so Part 18b tests both on the real tablet.
+
+**Department setup in one place (Part 22b)**
+
+The setup screens of all departments move to IT. Only IT and hotel managers change them, and the server checks the role, not only the screen. Every change adds a row to `setting_changes`: setting, before, after, who, when. A department still sees its own rules, but cannot change them. Role access stays with hotel managers alone, because otherwise IT could give itself more (4.10).
+
+**Receipt style (Part 22c)**
+
+| Table | Holds |
+|---|---|
+| `receipt_styles` | Version, layout (a few to choose from), header and footer lines, what to show, logo, for each paper: 80 mm, 58 mm and A4. A change makes a new version; old ones stay. |
+| `files` | The logo: PNG or JPEG, up to 1 MB. The server checks the content, not the name, and saves it again as a new picture. No SVG, which can hold a program. |
+
+An issued document notes the style's version, so a copy printed next year looks like the first one. The style never changes what the law requires: the hotel's name, tax number, document number, date, VAT and totals are always there.
+
+---
+
 ## 6. API
 
 ### 6.1 Conventions
 
 - `POST /v1/commands/<department>.<action>` for everything that changes something. `GET /v1/<department>/<list>` and `GET /v1/<department>/<list>/<id>` for reading.
 - **Commands, not "update this record".** "Check out" touches the stay, bill, keys, room, requests and notices. If the screen did this in six calls, a dropped network would leave half a check-out.
-- Browser: session cookie (`HttpOnly`, `Secure`, `SameSite=Strict`). Android: the same token in the `Authorization` header.
-- A changing request must come from the server's own address. The server learns its own addresses from its settings, which fixes fault 4.
+- Session cookie: `HttpOnly`, `SameSite=Strict`, and `Secure` whenever the connection is HTTPS. It lasts 16 hours, longer than any shift. The Android app keeps the same cookie, as its network library does by itself.
+- **Without HTTPS, only the server computer itself is served.** A request over plain HTTP from any other computer gets `HTTPS_REQUIRED`, whatever a proxy header claims. So before Part 4a nobody can sign in over a readable network, and fault 5 cannot come back: the cookie is `Secure` exactly when it can be.
+- A changing request must name one of the server's own addresses in its `Origin` header, or it is refused (`WRONG_ORIGIN`), also when the header is missing. Every browser sends it; the Android app must set it. The server's own addresses are this computer's, plus those in the setting `HMS_ADDRESSES`, which fixes fault 4.
 - Additions keep `/v1`. A breaking change adds a new command name and keeps the old one until every Android app has moved.
 
 ### 6.2 Main commands
 
 | Department | Commands |
 |---|---|
-| Sign-in | `signIn, signOut, changePassword, resetPassword, unlockUser, createUser, setRoleScreens, blockScreen` |
-| Setup | `setup.createOwner, setup.property, setup.rooms, setup.departments, setup.finish` |
+| Sign-in (`people`) | `signIn, signOut, changePassword, useResetCode, makeResetCode` |
+| Accounts and access (`people`) | `createUser, removeNewUser, resetPassword, unlockUsername, setRole, setLevel, blockScreen, markLeft, setRoleDepartment, setRoleScreen` |
+| Devices (`it`) | `registerDevice, removeDevice` |
+| Setup | `createOwner, setDepartments, finish` (Part 5 adds property and rooms) |
 | Reservations | `createBooking, changeBooking, cancelBooking, markNoShow, assignRoom, swapRooms, removeRoom, holdGroup, changeGroup, pickUpGroupRoom, releaseGroup, addToWaitlist, bookFromWaitlist, setRate, closeRoom, reopenRoom` |
 | Front Office | `checkIn, walkIn, checkOut, extendStay, leaveEarly, moveRoom, setLateCheckout, addStayNote, handOverShift` |
 | Bills | `postCharge, postLateCharge, voidCharge, giveDiscount, changeRate, moveCharges, billCompany, billGroup, takePayment (stay, group or booking), askRefund, markRefundPaid, issueInvoice, issueCreditNote` |
@@ -622,6 +683,8 @@ The full list is one command for each writing function in `UI/mock/*.ts`. Each p
 - `GET /v1/live` is a stream. Each event: `{ epoch, seq, topic, record, id, version, at }`.
 - **An event says what changed, not the content.** The screen reads the record through the normal, access-checked route. Topics are also filtered: a person gets events only for lists they may open.
 - Events are written in the command's transaction. Each has an id, `<epoch>:<seq>`. A screen that reconnects sends the last id in the `Last-Event-ID` header, as browsers do by themselves, and gets what it missed. Events are kept for 48 hours. An older screen, one from another epoch, or a new one gets a `reload` message first and loads everything. A screen opens the stream **before** it loads its lists, so no change falls between the two. The epoch it sends with commands also comes from here.
+- An `access` message tells one person's screens that what they may open has changed. They read `people/me` again. It also comes first on every stream that is opened again, because access may have changed meanwhile.
+- One person has at most ten streams at once. The next one is refused with `TOO_MANY_STREAMS`.
 - A `heartbeat` message goes out every 15 seconds. (It is a real message, because a page cannot see the comments that such streams usually use.) At each one the server also checks that the person is still signed in. After 35 seconds without one, the screen shows "Local Server Unreachable", using the front end's `netState` (`UI/suite/live.ts`).
 - Browsers limit open connections to one address over HTTP/1.1, so one tab holds the stream and shares it with the others.
 - The Android app uses the same stream while open. A notice to a closed phone needs a cloud push and so the internet. A task is therefore always in the app's list, never only in a push message.
@@ -678,6 +741,7 @@ Nothing changes at the desks. The top bar says "Offline — Working Locally". Ou
 ### 8.2 A desk or tablet loses the server
 
 - The screen keeps what it shows, marks it as old, and **turns off every action**. It does not save actions for later: a check-in kept on one desk could sell a room another desk has sold.
+- **One exception, planned:** the gate tablet goes on writing down cars, because that only adds (5.5).
 - A form half filled in stays on that desk.
 - If the network drops while a command is on its way, the client sends it again with the same key when the server is back.
 - The Android app may later save a small set of harmless actions, such as "I finished this room".
@@ -742,9 +806,10 @@ Automatic updating is a second program that can also fail, so it waits until the
 |---|---|
 | A guest on the Wi-Fi reaches the server | Staff and guest networks must be separate (installer checklist). The server also checks every request itself; being on the network gives nothing. |
 | Someone reads passwords off the network | HTTPS on the LAN (9.2). |
-| Staff share or guess passwords | Argon2id, no common passwords, five tries, sessions tied to a device, a list of open sessions per person. |
-| Someone locks out a colleague on purpose | **A change from the front end,** which locks the username everywhere (`UI/mock/accounts.ts:46`). Here five wrong tries lock the username **on that device** for 15 minutes. A device is one IT has registered; it holds a long-lived token. All browsers without one share a single count per username, so clearing cookies gains nothing. Across devices, tries get slower. The old server explains why a full lockout is worse (`LS/lib/loginThrottle.ts:1-20`). |
-| A walk-up desk left open | Lock after an idle time set per role; the password opens it again. |
+| Staff share or guess passwords | Argon2id, no common passwords, five tries, sessions tied to a device: a session cookie copied from a registered device works nowhere else. A list of open sessions per person comes with the Devices screen (Part 22). |
+| Someone locks out a colleague on purpose | **A change from the front end,** which locks the username everywhere (`UI/mock/accounts.ts:46`). Here five wrong tries lock the username **on that device** for 15 minutes. A device is a browser IT has registered while sitting at it (`it.registerDevice`); it holds a token for 400 days, the longest browsers allow. All browsers without one share a single count per username, so clearing cookies gains nothing. Across devices, tries get slower: a second more for each recent failure above five, up to ten. A try is counted before the password is checked, so fifty at once are still five. The current password asked for when changing it, and the reset code, count too. The old server explains why a full lockout is worse (`LS/lib/loginThrottle.ts:1-20`). |
+| Finding out who has an account | An unknown username gets the same answer as a wrong password, after the same hashing. What was typed is not kept: only a code made from it. |
+| A walk-up desk left open | Lock after an idle time set per role; the password opens it again. (Part 4c: only the screen knows whether someone is using it.) |
 | Another website sends requests | Same-site cookie and origin check. |
 | A stolen server PC | BitLocker is on the installer checklist. ID numbers and door codes are encrypted again inside the database. The certificate authority's key is not on it in the open. |
 | A dishonest insider | Nobody approves their own request; entries cannot be edited; the audit log is chained, and its last hash is held at central. |
@@ -771,7 +836,7 @@ HTTPS is not optional: a page on a plain LAN address is [not a "secure context"]
 
 ### 9.3 Secrets
 
-The hotel's keys are random files that only the service's Windows account can read, with a copy opened by the rescue code. The rescue code is not the owner's **reset code**, which gets an owner back in after a forgotten password and is replaced after each use. They are not tied to the hardware, so changing a network card cannot lock a hotel out. No secret is in the repository or logs. TTLock passwords are encrypted in the database.
+The hotel's keys are random files that only the service's Windows account can read, with a copy opened by the rescue code. The rescue code is not the owner's **reset code**, which gets an owner back in after a forgotten password and is replaced after each use. Only its hash is kept. An owner who never saw the code, or lost it, makes a new one with their password. They are not tied to the hardware, so changing a network card cannot lock a hotel out. No secret is in the repository or logs. TTLock passwords are encrypted in the database.
 
 ### 9.4 Guest data and the Nigeria Data Protection Act 2023
 
@@ -884,7 +949,8 @@ Nothing is paired: the pad belongs to the PC it is plugged into, and the strokes
 1. IT or a manager opens Devices, chooses the desk and presses "Pair a tablet". The server shows a QR code and an 8-character code, good for 5 minutes and one use.
 2. The tablet opens the server's `/sign` page, and scans or types it.
 3. The server gives the tablet a token that can do one job: show and return signing requests for that desk. It cannot open bookings, guests or bills.
-4. The tablet shows the hotel's name and "Desk 1". Android's screen pinning keeps guests on the page.
+4. The tablet may report its battery. The field is optional, because not every browser tells it; without it the desk shows nothing about the battery.
+5. The tablet shows the hotel's name and "Desk 1". Android's screen pinning keeps guests on the page.
 
 ```mermaid
 sequenceDiagram
@@ -1058,14 +1124,14 @@ Each letter is one pull request, and in Parts 13 to 25 the server and front end 
 |---|---|---|---|
 | **1. Ground** | S | pnpm workspace, `@hms/contract` with money and brand, `apps/server` with settings, SQLite, migration runner, transactions, errors, logs, `/v1/health`; Node 26 in CI | The server starts on Windows and Linux from an empty folder. **`synchronous` reads 2 on every connection, after writing and after reopening.** The name check passes. Killing the process during writes leaves a sound database. (Only Part 11's plug-pull proves a power cut.) |
 | **2. Command runner** | S | Access hook, idempotency, epoch, audit chain, outbox, events, jobs, live stream; one real command, `settings.setHotelName` | The same key sent 50 times at once changes one row. A stream cut and reopened misses nothing. **After the database is swapped for an older copy, the epoch changes, screens reload and an old key is not run again.** A secret field is in no saved answer, audit line, outbox row, event or job. (Approvals come in Part 7, which repeats this test for them.) **With no sign-in yet, the running server refuses every command and stream.** |
-| **3. People and sign-in** | S | Users, sessions, roles, screens, blocks, lockout, owner's reset code, devices, first-run setup; a limit on live streams for each person | `accounts.test.ts` passes against the server, apart from the lockout change (9.1). Taking a screen away stops its commands and its live events at once. |
-| **4. Front end joins** | S (a), F (b, c) | (a) **Android certificate trial first**, then the rescue code, certificate authority and "Connect this computer". (b) Ids on bill lines (also in saved void approvals) and people, full dates, all in one change of `SHAPE`; name in one place; still in Nexura-UI and in try-out mode. (c) Import into `apps/web`, `useAction` (which never saves a secret input in session storage, 4.8), `pick`, mode switch, sign-in and setup on the server | (a) A Windows desk and an Android tablet open a page with no warning, or the wrapper app is chosen. (b, c) Try-out mode passes all its tests. In server mode a new hotel is set up and staff sign in. |
+| **3. People and sign-in** | S | Users, sessions, roles, screens, blocks, levels, leaving, lockout, owner's reset code, registered devices, the first and last step of first-run setup; a limit on live streams for each person; the first reads (`setup/start`, `people/me`, `people/staff`, `people/roles`, `it/devices`, `settings/hotel`) | `accounts.test.ts` passes against the server, apart from the lockout change (9.1). Taking a screen away stops its commands and its live events at once. |
+| **4. Front end joins** | S (a), F (b, c) | (a) **Android certificate trial first**, then the rescue code, certificate authority and "Connect this computer". **Creating the owner then works only on the server computer itself**, so nobody on the network can claim a new hotel first. Also: a separate limit on password checks for browsers that are not registered, so a flood from one laptop cannot hold up the desks; cookie names that start with `__Host-`, which browsers accept only over HTTPS; a check that the `Host` header names the server. (b) Ids on bill lines (also in saved void approvals) and people, full dates, all in one change of `SHAPE`; name in one place; still in Nexura-UI and in try-out mode. (c) Import into `apps/web`, `useAction` (which never saves a secret input in session storage, 4.8), `pick`, mode switch, sign-in, the idle lock and setup on the server. Signing in where someone else is still signed in ends that session (the server side comes with it) | (a) A Windows desk and an Android tablet open a page with no warning, or the wrapper app is chosen. (b, c) Try-out mode passes all its tests. In server mode a new hotel is set up and staff sign in. |
 | **5. Property and rooms** | S | Types, rooms, rates, tax, closures, `room_nights`, counting | Every row-change case in 4.6 that needs no group passes. For 500 random hotels with bookings and closures but no groups, the count equals `nightOf`, or is below zero where `nightOf` says 0. |
 | **6. Reservations** | S | (a) Bookings with folio and deposit, guests, assignment, swap, cancellation. (b) Groups, group folio, waitlist | (a) 200 desks ask for the last room and exactly one gets it. No booking is taken silently that has no single room. (b) The 500-hotel test runs again with groups. Two waiting guests are never offered the same suite. |
-| **7. Bills and approvals** | S | (a) Ledger, tax, payments, receipts, bill to company or group (creates `accounts`). (b) Discounts, voids, refunds, approvals | Random mixes always balance. Check-in total equals final total. A failed approval is still recorded as "too late". Nobody approves their own. |
+| **7. Bills and approvals** | S | (a) Ledger, tax, payments, receipts, bill to company or group (creates `accounts`). (b) Discounts, voids, refunds, approvals; a manager who approves at someone else's screen gives their own username and password (`isManagerLogin` in `UI/mock/accounts.ts:95`), counted like any other try; **one person must not become two approvers** through an account they made or whose password they reset, so the server compares who created or reset each approver's account | Random mixes always balance. Check-in total equals final total. A failed approval is still recorded as "too late". Nobody approves their own. |
 | **8. Stay and the day** | S | (a) Check in, walk in, check out, move, extend, leave early; room state; a pretend lock. Creates small versions of `notices`, `keys`, `guest_links` and `lock_jobs`, which Parts 13, 18 and 21 complete. (b) **`closeDay`**: move the date, post nights, write the day's journal, blockers, hotel day, several missed days; the clock check (4.4) also guards what runs by time: a clock wrongly set ahead would remove saved answers too early, and one set back again would leave failed jobs waiting | A simulated week with arrivals, stays, early leavers and two missed days ends with the right bills. At 7 a.m. with yesterday open, today's guests check in and out. A guest leaving at 5 a.m. on the due day pays for the night slept and no fee. The day's journal balances. Killing the server at any step leaves all or nothing. |
 | **9. Front desk live** | F (a), S (b) | (a) Front Office, Reservations, room board and a plain "Close the day" page: async, then on the server. (b) Load test and fixes | Two browsers sell the last room in Playwright and one is told no. 40 desks: 95% of commands under 100 ms. |
-| **10. Signature** | S (a, c), F (b) | (a) The setting for each desk, pairing, requests, frozen documents, walk-in drafts, signing on this screen and on paper. (b) The `/sign` page and the walk-in signing step, **drawn in Figma and approved by Gideon before any code**, his standing rule for new screens; also the setting on the Devices page. (c) The signature pad: a trial of SigCaptX first, then the adapter, its permission and the test signature | (a, b) Signed with a real pen on the bought tablet. A changed rate makes the signature stale. A card printed a week later matches its hash. A desk changed from one device to another keeps and prints its old signatures. (c) **Signed on a real pad on a Windows desk, with the internet off**, after the card was read on the desk's screen. With the pad unplugged, the guest still checks in. The tablet does not wait for (c). |
+| **10. Signature** | S (a, c), F (b) | (a) The setting for each desk, pairing, requests, frozen documents, walk-in drafts, signing on this screen and on paper. (b) The `/sign` page and the walk-in signing step, drawn in Figma first, his standing rule for new screens; **Gideon approved the guest signing screens on 31 December 2026**; also the setting on the Devices page. (c) The signature pad: a trial of SigCaptX first, then the adapter, its permission and the test signature | (a, b) Signed with a real pen on the bought tablet. A changed rate makes the signature stale. A card printed a week later matches its hash. A desk changed from one device to another keeps and prints its old signatures. (c) **Signed on a real pad on a Windows desk, with the internet off**, after the card was read on the desk's screen. With the pad unplugged, the guest still checks in. The tablet does not wait for (c). |
 | **11. Windows** | S | (a) Installer, service, disk test, upgrade with way back. (b) Backup and restore | On a clean Windows PC, no typing of commands. **The plug pulled 20 times during use: nothing confirmed is lost.** Restore on a second PC from an old backup with only the rescue code; no invoice number repeats. |
 | **12. Finance** | S (a), F (b) | Accounts, write-offs, withholding, invoices, credit notes, journal, export; screens | The journal balances for a simulated month with deposits, a group and a company. |
 | **13. Housekeeping and guests** | S, F | Assignment, inspection, rush, requests, wake-ups, guest links | The cleaner cannot inspect their own room. Links tried on real phones with mobile data and with Private DNS on. |
@@ -1074,10 +1140,13 @@ Each letter is one pull request, and in Parts 13 to 25 the server and front end 
 | **16. Maintenance** | S, F | Faults, jobs, targets, parts, closures, planned work, assets, vendors, permits, safety | Parts leave stock at verification, not before. A closed room comes off sale that night only. |
 | **17. Power** | S, F | Diesel, generators, meters, outages | One person cannot sign both sides of a delivery. |
 | **18. Real locks** | S, F | TTLock, prepared codes, cards, door events, unlock, staff keys; a time limit on every job that uses the network, because a call that never ends holds up all later jobs of its kind | Tried on a real lock, online and with the internet cut for three days. |
+| **18b. Gate log** (planned, waiting for approval of the drawings) | S, F | Car visits, gate cards, plate search at check-in, questions to the gate, posts in Security, the tablet that writes offline (5.5) | A tablet with no server for a day writes 200 cars, restarts, then sends: each is there once, with both times, also after sending twice and after a restore. A plate with no match reaches the supervisor after 10 minutes, and the guest is checked in meanwhile. **A test signs in as a gate officer, reads everything and listens to the stream during a busy day, and finds no guest's name, room or bill in what the server sent.** Tried on the real tablet. |
 | **19. People and handover** | S, F | Attendance, leave, roster, teams, handover | Both people sign; the cash count matches note by note. |
 | **20. Fleet** | S, F | Requests, trips, fuel, licences, service | A trip after check-out becomes a late charge. |
 | **21. Messages and notices** | S, F | Notices, routes, chat, announcements | Nobody is told of their own action. Urgent shows within 2 seconds. |
-| **22. IT and printing** | S, F | Devices, health, errors, printers | A receipt prints from a desk with the internet off. |
+| **22. IT and printing** | S, F | Devices (kind, place, given to, last seen, lost), a list of open sessions per person, health, errors, printers | A receipt prints from a desk with the internet off. |
+| **22b. Department setup under IT** (planned, waiting for approval of the drawings) | S, F | All setup screens in one place, history of each change (5.5) | A department's manager is refused by every setup command, also when a manager opens the screen for them. Each change shows who, when, before and after. |
+| **22c. Receipt style** (planned, waiting for approval of the drawings) | S, F | Layouts, header, footer, logo; 80 mm, 58 mm and A4 (5.5) | One receipt prints right on all three papers. After a change of style, a copy of an old receipt looks as it did. A file that is not a picture is refused. |
 | **23. Central** | S | (a) Central on PostgreSQL, username sign-in, joining. (b) Sync, licences, cloud backup; a rule for the outbox of a hotel that never joins central, which would otherwise grow for ever | A hotel offline for 30 days catches up with nothing lost or doubled. **Restored from an old backup, then synced: central matches the hotel, and lost payments are listed.** One hotel cannot read another. |
 | **24. Owner and platform screens** | F | The admin console and owner portal on central | Totals equal each branch's own. |
 | **25. Reports and e-invoice** | S, F | Reports; sending invoices to the tax service through an approved provider | Invoices wait offline and go in order. |
@@ -1113,7 +1182,7 @@ Each letter is one pull request, and in Parts 13 to 25 the server and front end 
 
 1. **SQLite, not PostgreSQL.** Right for one hotel of ordinary size. Part 9's load test decides.
 2. **Moving the front end into this repository.** Right for drift, but it may end easy use of Figma Make.
-3. **Actions stop when the server can't be reached.** Safe, but the front desk needs a cable, not Wi-Fi.
+3. **Actions stop when the server can't be reached.** Safe, but the front desk needs a cable, not Wi-Fi. The gate log is the one planned exception (5.5).
 4. **Money taken before Finance closes yesterday counts as yesterday's.** Usual in hotels, but a late close puts breakfast sales on the wrong day. Finance should look at one example, with a printed bill and a day's journal, before Part 8b.
 
 ### What only Gideon can answer
@@ -1140,9 +1209,9 @@ Files are in `UI/mock/` unless marked. "Settings" is one table of named, checked
 
 | File and holders | Tables | Part |
 |---|---|---|
-| `accounts` ACCOUNTS, FAILS, RESERVED, RECOVERY | `users`, `sessions`, `sign_in_failures`, `reserved_usernames`, `owner_reset_codes` (hash only) | 3 |
+| `accounts` ACCOUNTS, FAILS, RESERVED, RECOVERY | `users`, `sessions`, `sign_in_failures`, `owner_reset_codes` (hash only). RESERVED needs no table: the owner's account exists from the first step of setup. | 3 |
 | `staff` STAFF; `hr`, `staffLogin` | `staff` (level, post, person blocks in `person_blocks`) | 3, 19 |
-| `roleAccess` CHANGES | `role_screens` | 3 |
+| `roleAccess` CHANGES | `roles` (version), `role_departments`, `role_closed_screens` | 3 |
 | `hotelSetup`; `firstSteps`; `hotel` BUSINESS_DATE, PROPERTY_PROFILE (`UI/constants.ts`); `day` | `hotel` (one row), `business_days`, settings | 3, 5, 8 |
 | `property` ROOMS, ROOM_TYPES, RATE_PLANS | `rooms`, `room_types`, `rate_plans`, `rate_days`. A room's number is a label; its id is separate. | 5 |
 | `tax` TAX | `tax_codes`; withholding rate in settings, amounts on `account_receipts` | 5, 12 |
@@ -1203,9 +1272,9 @@ Counts are written cases. **Move** means nearly unchanged; **rewrite** means the
 | `request-hygiene` (6) | Move | 1 |
 | `secrets` (8) | Rewrite: random key files, rescue code. Part 4a needs the first key, for the certificate authority. | 4a, 11 |
 | `concurrency` (6) | Rewrite against the command runner. Part 2: a failure part-way leaves nothing (2 cases). Part 6: the last room, the unique index and same-day turnover (3). Part 8: 20 check-ins at once (1). | 2, 6, 8 |
-| `auth-login` (9) | Rewrite for usernames | 3 |
-| `rbac-permissions` (5), `route-permissions` (5) | Rewrite for screens | 3 |
-| `security` (13) | Rewrite; its production-origin case must also try the server's own address | 3, 4a |
+| `auth-login` (9) | Rewritten for usernames. **Changed:** the old server never locked, it only slowed down; now five tries lock one device (9.1). | 3 |
+| `rbac-permissions` (5), `route-permissions` (5) | Rewritten for screens. A role is changed for everyone who has it at once, without ending their sessions. | 3 |
+| `security` (13) | Rewritten in Part 3: origins, now with the server's own address (3 cases), safe headers, hiding who tried to sign in, unlocking (2), and listening on this computer alone. Dropped: signing keys (3), because sessions are random tokens, and listening everywhere in development. Part 4a: HSTS. | 3, 4a |
 | `availability` (23) | Rewrite against `room_nights` | 5, 6 |
 | `cancellation` (21) | Rewrite with the new fee rule | 6 |
 | `ledger` (15), `tax` (25) | Move | 7 |

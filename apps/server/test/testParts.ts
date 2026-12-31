@@ -2,17 +2,29 @@
 import { command } from "@hms/contract/command";
 import { secret } from "@hms/contract/secret";
 import { z } from "zod";
-import { shipped, type Parts } from "../src/parts.ts";
+import { createPasswords } from "../src/modules/people/passwords.ts";
+import { createParts, type Parts } from "../src/parts.ts";
 import type { Access, Identity } from "../src/runner/access.ts";
 import { handle } from "../src/runner/handler.ts";
 
-export const manager: Identity = { personId: "p-1", deviceId: "d-1", screens: new Set(["properties-settings", "test"]) };
-export const cleaner: Identity = { personId: "p-2", deviceId: "d-2", screens: new Set(["room-board"]) };
+const person = (personId: string, screens: string[]): Identity => ({
+  personId, sessionId: "s", deviceId: null, role: "MGT", level: "Manager", department: "Management",
+  mustChange: false, departments: [], screens: new Set(screens),
+});
+export const manager = person("p-1", ["hotel-config", "test"]);
+export const cleaner = person("p-2", ["hk-board"]);
 
 /** Trusts a header, which only tests may do. It lives here so that the program cannot contain it. */
 export const testAccess: Access = {
   identify: (req) => ({ manager, cleaner })[String(req.headers["x-test-person"])] ?? null,
+  deviceOf: () => null,
 };
+
+export const quickPasswords = () => createPasswords({ memoryCost: 8, timeCost: 1, parallelism: 1 });
+/** How long the server wanted wrong tries to wait. Tests do not wait. */
+export const waits: number[] = [];
+/** The real server, except that a password takes no time. Section 9.1's strength has a test of its own. */
+export const quickParts = createParts(quickPasswords(), async (ms) => { waits.push(ms); });
 
 const giveCode = command({
   name: "test.giveCode",
@@ -38,15 +50,15 @@ const waitForNetwork = command({
   refusals: {},
 });
 
-/** The shipped hotel, with a person signed in and three commands that no real part has. */
+/** The real server, with a person signed in and three commands that no real part has. */
 export const testParts: Parts = {
-  ...shipped,
-  access: testAccess,
-  declared: [...shipped.declared, giveCode, failAfterWriting, waitForNetwork],
+  ...quickParts,
+  access: () => testAccess,
+  declared: [...quickParts.declared, giveCode, failAfterWriting, waitForNetwork],
   // Always fails, so that what was queued can still be looked at.
-  jobs: { ...shipped.jobs, "test.job": { run: async () => { throw new Error("not now"); } } },
+  jobs: { ...quickParts.jobs, "test.job": { run: async () => { throw new Error("not now"); } } },
   handlers: [
-    ...shipped.handlers,
+    ...quickParts.handlers,
     handle(giveCode, (input, ctx) => {
       // Careless on purpose: it hands the secrets to every place that keeps something.
       const everything = { ...input, code: secret(z.string()).parse("tell-nobody-2") };

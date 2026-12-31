@@ -9,7 +9,7 @@ export interface Answer {
 }
 
 /** Secrets are left out: from a hash of a short code, the code could be guessed. */
-export const hashRequest = (command: string, personId: string, input: unknown) =>
+export const hashRequest = (command: string, personId: string | null, input: unknown) =>
   crypto.createHash("sha256").update(JSON.stringify([command, personId, input])).digest("hex");
 
 export function findAnswer(db: Db, key: string, requestHash: string): Answer | null {

@@ -13,10 +13,13 @@ pnpm install
 pnpm --filter @hms/server dev
 ```
 
-There is no sign-in yet (Part 3), so the server answers every command with "Sign in first".
-
 Then open <http://127.0.0.1:4100/v1/health>. `"ok": true` means that the server works. It
 starts again by itself when you change a file. Stop it with Ctrl+C.
+
+A new server has no account and no password. The first `setup.createOwner` makes the owner, once.
+There is no HTTPS yet (Part 4a), so the server answers only this computer; any other gets
+"HTTPS_REQUIRED". Everything that changes something must carry an `Origin` header with one of the
+server's own addresses, as browsers do by themselves.
 
 While you develop, the records are in `apps/server/data`. Delete that folder to start again
 from nothing.
@@ -28,6 +31,7 @@ from nothing.
 | `HMS_DATA_DIR` | Folder for the database, logs and copies made before an upgrade | The server does not start |
 | `HMS_HOST` | Address to listen on | `127.0.0.1`: this computer only |
 | `HMS_PORT` | Port | `4100` |
+| `HMS_ADDRESSES` | The addresses staff open, such as `https://hotel.example:4100`, separated by commas. A development server for the screens needs its own here | This computer's own |
 | `HMS_LOG_LEVEL` | `debug`, `info`, `warn` or `error` | `info` |
 
 `dev.env` holds the ones used by `dev`.
@@ -52,17 +56,21 @@ From the top folder:
 | `src/http` | Requests, answers and errors |
 | `src/kernel` | Database, transactions, migrations, log |
 | `src/migrations` | The tables, as numbered SQL files. An applied file never changes. |
-| `src/runner` | What every command goes through: access, sending twice, the audit log, the epoch |
+| `src/runner` | What every command and read goes through: access, sending twice, the audit log, the epoch |
 | `src/jobs` | Work done after a command: the queue, the worker, tidying |
-| `src/modules` | One folder for each department, with its commands |
-| `src/parts.ts` | The list of all commands, jobs and topics the server is made of |
+| `src/modules` | One folder for each department, with its commands and reads |
+| `src/modules/people` | Staff, sign-in, sessions, wrong tries, and what each person may open |
+| `src/parts.ts` | The list of all commands, reads, jobs and topics the server is made of |
 | `packages/contract` | What the server and the screens share: commands, live events, errors, money, the product's name |
 
 ## Add a command
 
+A read is added the same way, with `read(...)`, `reads.ts` and `answer(...)`.
+
 1. Declare it in `packages/contract/<department>/`, and add it to `commands.ts` there.
 2. Write its handler in `src/modules/<department>/commands/`, and add it to `src/parts.ts`.
    Tell the runner each record you change with `changed(...)`.
+   Slow private work, such as hashing, goes in the first function of `handlePrepared(...)`.
 3. Run `pnpm openapi`.
 
 ## The mark file

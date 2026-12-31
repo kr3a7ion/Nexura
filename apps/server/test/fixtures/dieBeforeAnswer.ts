@@ -9,6 +9,6 @@ express.response.json = () => {
   throw new Error("still alive");
 };
 
-const config = { dataDir: process.argv[2]!, host: "127.0.0.1", port: 0, logLevel: "silent" };
+const config = { dataDir: process.argv[2]!, host: "127.0.0.1", port: 0, addresses: [], logLevel: "silent" };
 const { port } = await startServer(config, pino({ level: "silent" }), testParts);
 console.log(port);
