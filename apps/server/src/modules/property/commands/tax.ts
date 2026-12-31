@@ -6,7 +6,7 @@ import { taxRateOn } from "../../../kernel/tax.ts";
 import { handle } from "../../../runner/handler.ts";
 
 export const setTax = handle(command, ({ kind, rateBp, from }, { db, now, person, changed, refuse }) => {
-  if (person.role !== "MGT" && person.role !== "FIN") throw refuse("NOT_YOURS", "Only Finance and managers change tax settings.");
+  if (person.role !== "MGT") throw refuse("NOT_YOURS", "Only a hotel manager changes tax settings.");
   const today = workingDay(db, now);
   if (from < today) throw refuse("IN_THE_PAST", `A tax can't change before ${sayNight(today)}. Bills already made keep their tax.`, { field: "from" });
   const before = { kind, from, rateBp: taxRateOn(db, kind, from) };

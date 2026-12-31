@@ -3,9 +3,9 @@ import { test } from "vitest";
 import type { Db } from "../src/kernel/db.ts";
 import { addNights, nightsBetween } from "../src/kernel/nights.ts";
 import { countNights } from "../src/kernel/roomCount.ts";
-import { dropNights, endStay, giveRoom, holdNights } from "../src/kernel/roomNights.ts";
+import { dropNights, endStay, giveRoom } from "../src/kernel/roomNights.ts";
 import { addClosure } from "../src/modules/property/closures.ts";
-import { addRooms, contextOf, newDatabase, Refused, TODAY } from "./smallHotel.ts";
+import { addBookings, addRooms, contextOf, hold, newDatabase, Refused, TODAY } from "./smallHotel.ts";
 import { tempDir } from "./tempDir.ts";
 
 // ── The front end's rule, copied to measure against ───────────────────────────────────────────────
@@ -57,7 +57,7 @@ function randomHotel(db: Db, seed: number): MockHotel {
       const type = room?.type ?? pick(types), checkin = addNights(TODAY, below(DAYS - 1)), checkout = addNights(checkin, 1 + below(5));
       const nights = nightsBetween(checkin, checkout).map((night) => ({ night, rateKobo: 1, roomId: room?.id ?? null }));
       mayBeRefused(() => {
-        holdNights(desk, { bookingId: `b${step}`, roomTypeId: type, nights });
+        hold(desk, { bookingId: `b${step}`, roomTypeId: type, nights });
         hotel.bookings.push({ id: `b${step}`, type, checkin, checkout });
       });
     } else if (action < 8) {
@@ -105,6 +105,8 @@ test("40 rooms over 365 nights are counted fast, also in a full hotel", () => {
   const db = newDatabase(tempDir());
   const types = ["Standard", "Deluxe", "Executive", "Suite"];
   addRooms(db, Object.fromEntries(types.map((type, i) => [type, Array.from({ length: 10 }, (_, n) => `${i + 1}${String(n + 1).padStart(2, "0")}`)])));
+  addBookings(db, types.flatMap((_, i) => Array.from({ length: 10 }, (_, n) => n)
+    .flatMap((n) => Array.from({ length: 122 }, (_, stay) => `${i + 1}${String(n + 1).padStart(2, "0")}-${stay}`))));
   db.exec(`
     WITH RECURSIVE n (i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 364)
     INSERT INTO room_nights SELECT r.id || '-' || (i / 3), date('${TODAY}', i || ' days'), r.room_type_id, r.id, 1, 1, 'planned' FROM rooms r, n;`);

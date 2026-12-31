@@ -4,7 +4,8 @@ import path from "node:path";
 import { pino } from "pino";
 import { runMigrations } from "../src/kernel/migrate.ts";
 import { openDatabase, type Db } from "../src/kernel/db.ts";
-import type { RoomContext } from "../src/kernel/roomNights.ts";
+import { holdNights, type RoomContext } from "../src/kernel/roomNights.ts";
+import { immediateTransaction } from "../src/kernel/tx.ts";
 
 /** The working day in these tests. */
 export const TODAY = "2026-06-24";
@@ -44,5 +45,26 @@ export function addRooms(db: Db, types: Record<string, readonly string[]>): void
   Object.entries(types).forEach(([name, rooms], position) => {
     addType.run({ name, position });
     for (const room of rooms) addRoom.run(room, room, name);
+  });
+}
+
+/** Adds bookings with these ids, for tests that are only about nights. */
+export function addBookings(db: Db, ids: readonly string[]): void {
+  db.exec(`
+    INSERT OR IGNORE INTO staff (id, name, job_title, department, level, created_at, updated_at) VALUES ('test', 'Test', '', 'Front Desk', 'Staff', 0, 0);
+    INSERT OR IGNORE INTO guests (id, number, name, phone, email, nationality, address, company, company_address, company_tin, tier, is_vip, allergy,
+      name_key, phone_key, created_at, updated_at) VALUES ('test', 'G-0', 'Test', '', '', '', '', '', '', '', '', 0, '', 'test', '', 0, 0);
+    INSERT OR IGNORE INTO rate_plans (id, name, dates, is_on, created_at, created_by, updated_at) VALUES ('test', 'Test', '', 0, 0, 'test', 0);`);
+  const add = db.prepare(`
+    INSERT OR IGNORE INTO bookings (id, number, guest_id, status, room_type_id, rate_plan_id, arrival, departure, adults, children, source, eta, requests,
+      created_at, created_by, updated_at) VALUES (@id, @id, 'test', 'confirmed', (SELECT min(id) FROM room_types), 'test', '2026-01-01', '2026-01-02', 1, 0, 'Phone', '', '', 0, 'test', 0)`);
+  for (const id of ids) add.run({ id });
+}
+
+/** Holds nights for a booking, and makes the booking if there is none with that id. */
+export function hold(context: RoomContext, booking: Parameters<typeof holdNights>[1]): void {
+  immediateTransaction(context.db, () => {
+    addBookings(context.db, [booking.bookingId]);
+    holdNights(context, booking);
   });
 }

@@ -5,6 +5,9 @@ import type { Context } from "../../runner/handler.ts";
 import { addPlan, planIds, removePlan } from "./plans.ts";
 import { addRoomsTo, addType, removeType, takeRoomOff, typeIds } from "./types.ts";
 
+export { quoteStay, shortStayProblem } from "./prices.ts";
+export { findType } from "./types.ts";
+
 type SettingUp = Pick<Context, "db" | "now" | "person" | "changed"> & {
   refuse(code: "NAME_TAKEN" | "ROOM_LISTED", message: string, extra?: Extra): AppError;
 };

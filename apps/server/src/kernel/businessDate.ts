@@ -13,6 +13,9 @@ function clock(now: number): { date: string; hour: number } {
 
 const later = (a: string, b: string | null) => (b !== null && b > a ? b : a);
 
+/** A time on a day at the hotel, in milliseconds since 1970. Lagos has no summer time. */
+export const timeOn = (day: string, clockTime: string): number => Date.parse(`${day}T${clockTime}:00+01:00`);
+
 export const calendarDay = (now: number): string => clock(now).date;
 
 /** The day the books are on. It is null until setup gives one. */

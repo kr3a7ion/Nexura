@@ -602,8 +602,20 @@ Appendix A gives every front end record file and the table it goes to. Four rule
 - A plan's "dates", such as "Fri–Sun", are words only, as in the front end. The server does not act on them.
 - `settings` has one row for each group of values (`details`, `bookingPolicy`). The audit log is the history until Part 22b.
 - The time zone, the hour the day starts (06:00) and how far ahead bookings go (365 nights) are fixed in the code. No screen offers them.
-- **Stricter than the front end:** only a hotel manager changes types, rooms, prices, night rules, terms and extras, and Part 22b adds IT. There, anyone who can open the screen may. This is setup, which 22b refuses to a department's manager; and otherwise the desk could avoid a rate approval by changing the plan. A room is also not removed while a booking without a room needs it.
+- **Stricter than the front end:** only a hotel manager changes types, rooms, prices, night rules, terms, extras and tax, and Part 22b adds IT. There, anyone who can open the screen may. This is setup, which 22b refuses to a department's manager; and otherwise the desk could avoid a rate approval by changing the plan. A room is also not removed while a booking without a room needs it.
 - The extending job sends no live event. A screen loads its counts again when the working day changes, because every night on it moves then.
+
+**Bookings, guests and the first money records (Part 6a).** How the front end's rules became tables:
+
+- **What is fixed when a booking is made:** the price of each night (`room_nights.rate_kobo`) and of each extra (`booking_extras`), before tax. Later price changes do not touch them. **The tax is not fixed:** each night has the VAT in force on that night (4.3), so a new VAT rate that starts before the stay changes the total. An extra has the VAT of the day of arrival.
+- The price always comes from the rate plan. The front end lets the desk type an agreed price; that is a rate override, which needs an approval, so it comes with Part 7b. The screen sends the total the guest was told, and a different one is refused as `PRICE_CHANGED`. Ending a booking works the same way, with `FEE_CHANGED`.
+- `rooms` in a command is a list: a room and its first night. One entry is one room, more are an agreed split, none is "given later". Before arrival a room must be of the type booked; an upgrade is a move at check-in or later. So two bookings swap rooms only within one type.
+- **Changing dates** is `changeDates`, apart from `changeBooking`, which changes the guests, source, arrival time and requests. Nights that stay keep their price and room; added nights are sold at today's price. The screen sends the new total the guest was told. A stay that gets shorter must still be as long as the shortest stay of its nights; leaving early after check-in is Part 8, and is not refused. A night closed to new bookings does not stop a guest who already has it. The front end has no such action yet.
+- **The smallest money records** are `folios` (one for each booking, opened with it), `payments`, `payment_allocations`, and `folio_entries` for a cancellation or no-show fee and its VAT. Part 7 adds to them: who pays, night and extra entries, reversals, receipts with numbers, refunds, `takePayment` on its own, and letting a guest off the fee, and `room_nights.bill_folio_id`. Until then the part of a deposit to give back stays on the folio as owed to the guest. A booking's folio has its number: `BK-2801` and `FO-2801`.
+- **The fee** is a share of the first night's price, and that share includes VAT, as in the front end (`UI/mock/cancellation.ts`). `booking_endings` keeps the fee by the hotel's terms, the part that was kept, and the reason. **Moving does not take a fee away.** If the dates change when it is already too late to cancel for free, `bookings.late_rate_kobo` keeps the first night's rate for good. From then on the cancellation percentage always applies, on the higher of that rate and the first night's rate now; a no-show uses the higher rate too. A booking still in its free time gets the deadline of its new date.
+- **Finding a guest again** needs the same name with the same phone, or with the same email when one of the two has no phone, because many guests can book with one agency's email. Or the desk picks the profile, and then the name must be the one on it: a booking never renames a guest. The front end also accepts a name alone when one of the two has no phone; two people can share a name, so the server does not. Two profiles can be joined; the second is then deleted, and its bookings and notes move. Both allergies are kept, and any other detail that differs is written in the note.
+- **ID numbers are not taken yet.** They may only be stored encrypted (section 9), and the key comes with Part 4a. `guest_ids` comes with check-in, in Part 8a. The blacklist mark also waits: no screen sets it.
+- **The audit log says which of a guest's details changed, not what they are,** and leaves out a booking's requests. The log can never be cleaned, and a guest may ask to be forgotten (9.4).
 
 ---
 
@@ -611,10 +623,9 @@ Appendix A gives every front end record file and the table it goes to. Four rule
 
 Gideon asked for these, and approved the drawings, on 31 December 2026. Names of screens and the exact words come from the drawings. They are in Parts 18b, 22b and 22c, and the build order stays as it is.
 
-**Not yet confirmed** by him or the front end thread, and therefore still proposals here:
+**Settled:** role access, and who approves what, stay with hotel managers only, also after the rest of the setup moves to IT.
 
-1. Role access stays with hotel managers, also after the rest of the setup moves to IT.
-2. Plates are deleted after 90 days.
+**Settled:** how long plates are kept is a setting the hotel picks: 30 days, 90 days, or for ever. Gideon decided this on 31 December 2026. A new hotel starts with 90 days; that value is our choice.
 
 **The gate log (Part 18b)**
 
@@ -628,7 +639,7 @@ Gideon asked for these, and approved the drawings, on 31 December 2026. Names of
 - **At check-in** the desk types the first characters of the plate. The server searches the cars that are inside now and answers at most eight, with plate, make, colour and time in. Choosing one links the visit to the booking.
 - **No match** sends a question to the gate, "This car is at the desk and not in the log", which the officer answers in one of three ways: `found` ("It is this car. The plate was typed wrong"), `late` ("It came in and was not written down") or `none` ("No such car came in"). After 10 minutes without an answer, a job passes it to the security supervisor. The question never holds up the check-in.
 - **What each post reads.** A post narrows the screens of the Security role; a person with no post counts as a gate officer, unless their level is Supervisor or Manager, which gives them that post. **A gate officer never receives a guest's name, room or bill.** The gate has reads of its own whose declared answer lacks these fields, so the server cannot send them by mistake and the screen has nothing to hide. A question to the gate holds the plate, not the booking or a link to it. The same holds for live events, search results and error details.
-- Plates tell where a person was, so they are personal data (9.4). Proposed: removed 90 days after the visit, as a setting.
+- Plates tell where a person was, so they are personal data (9.4). The hotel picks how long they are kept after the visit: 30 days, 90 days, or for ever. It starts at 90. A daily job removes older ones. Keeping personal data for ever may conflict with data protection rules, and the setting says so beside that choice.
 
 **The gate tablet works while the server is away.** This is the **one exception** to "actions stop when the server can't be reached" (8.2). Cars do not wait for a server, and the exception is safe because:
 
@@ -643,16 +654,23 @@ Offline it may **never**: sign in another person, search bookings or old visits,
 
 **Department setup in one place (Part 22b)**
 
-The setup screens of all departments move to IT. Only IT and hotel managers change them, and the server checks the role, not only the screen. Every change adds a row to `setting_changes`: setting, before, after, who, when. A department still sees its own rules, but cannot change them. Role access stays with hotel managers alone, because otherwise IT could give itself more (4.10).
+The setup screens of all departments move to IT. The rules follow the front end's pull request 178, which is not merged yet:
 
-**Receipt style (Part 22c)**
+- **IT and hotel managers change setup:** tax, locks, printers, sync, the hotel's details, deadlines, who is told of what, gate rules, posts, and every department's setup. The server checks the role, not only the screen. Until Part 22b, the setup commands there are, tax included, are for hotel managers only; IT is then added to all of them at once.
+- **Role access and approvers stay with hotel managers alone.** Otherwise IT could give itself more (4.10).
+- **A department's manager reads only the setup page of their own department**, and changes nothing on it. Supervisors do not open it, in Maintenance either.
+- **Each change is one row in `setting_changes`:** at, by, area, what, before, after. It names the setting with its old and its new value. **The secrets of the lock system are never written, only that they changed.**
+- **A manager asks IT for a change** with a row in `setup_asks` (`setupAsks` in the front end): Waiting, then Done or Turned down. Two notices go with it: `setup.asked` to IT, and `setup.answered` to who asked.
+- The department `access-security` is named **Security**. The Front Desk role no longer opens it, but keeps guest keys, passcodes and the key log. The screen `properties-settings` is gone.
+
+**Receipt look (Part 22c)**
 
 | Table | Holds |
 |---|---|
-| `receipt_styles` | Version, layout (a few to choose from), header and footer lines, what to show, logo, for each paper: 80 mm, 58 mm and A4. A change makes a new version; old ones stay. |
+| `receipt_looks` | The front end's one record, `receiptLook`: style, name, the line under it, whether the logo shows, the logo, the header colour on A4, four on or off switches, and a message to the guest. One look is in use, on 80 mm, 58 mm and A4. A change makes a new version; old ones stay. |
 | `files` | The logo: PNG or JPEG, up to 1 MB. The server checks the content, not the name, and saves it again as a new picture. No SVG, which can hold a program. |
 
-An issued document notes the style's version, so a copy printed next year looks like the first one. The style never changes what the law requires: the hotel's name, tax number, document number, date, VAT and totals are always there.
+IT and hotel managers change it, as with all setup. An issued document notes the style's version, so a copy printed next year looks like the first one. The style never changes what the law requires: the hotel's name, tax number, document number, date, VAT and totals are always there.
 
 ---
 
@@ -675,7 +693,7 @@ An issued document notes the style's version, so a copy printed next year looks 
 | Accounts and access (`people`) | `createUser, removeNewUser, resetPassword, unlockUsername, setRole, setLevel, blockScreen, markLeft, setRoleDepartment, setRoleScreen` |
 | Devices (`it`) | `registerDevice, removeDevice` |
 | Setup | `createOwner, setDepartments, finish`. Part 5 adds `setBusinessDate, setRooms` |
-| Reservations | `createBooking, changeBooking, cancelBooking, markNoShow, assignRoom, swapRooms, removeRoom, holdGroup, changeGroup, pickUpGroupRoom, releaseGroup, addToWaitlist, bookFromWaitlist` |
+| Reservations | `createBooking, changeBooking, cancelBooking, markNoShow, changeDates, assignRoom, swapRooms, holdGroup, changeGroup, pickUpGroupRoom, releaseGroup, addToWaitlist, bookFromWaitlist` |
 | Property | `addRoomType, changeRoomType, setRoomTypePrice, removeRoomType, addRooms, removeRoom, addRatePlan, changeRatePlan, setRatePlanPrice, removeRatePlan, setNightPrices, setNightRules, closeRoom, reopenRoom, setTax` |
 | Settings | `setHotelName, setHotelDetails, setBookingPolicy, setExtras` |
 | Front Office | `checkIn, walkIn, checkOut, extendStay, leaveEarly, moveRoom, setLateCheckout, addStayNote, handOverShift` |
@@ -683,7 +701,7 @@ An issued document notes the style's version, so a copy printed next year looks 
 | Finance | `closeDay, confirmClock, openAccount, receiveOnAccount (with tax withheld), writeOff, setAccountCode, exportJournal, recordSupplierBill, paySupplier` |
 | Approvals | `approve, decline, askAgain` |
 | Housekeeping | `assignRooms, startCleaning, finishCleaning, inspectRoom, requestRush, setDnd, recordWelfareCheck, logFoundItem, returnFoundItem` |
-| Guests | `updateGuest, mergeGuests, addRequest, finishRequest, setWakeUp, bookPickup, issueGuestLink, endGuestLink` |
+| Guests | `addGuest, updateGuest, addGuestNote, mergeGuests, addRequest, finishRequest, setWakeUp, bookPickup, issueGuestLink, endGuestLink` |
 | Maintenance | `reportFault, turnDownFault, createJob, assignJob, acceptJob, startJob, holdJob, resumeJob, completeJob, verifyJob, closeJob, cancelJob, takeParts, returnParts, recordPurchase, saveChecklist, completePpm, openPermit, closePermit, reportIncident, closeIncident, logVendorCall` |
 | Power | `recordDip, receiveDiesel, witnessDelivery, drawFuel, saveGenerator, startGenerator, stopGenerator, readMeter, recordOutage, reconcileMonth` |
 | Stores | `receiveStock, transferStock, adjustStock, requestStock, issueRequest, turnDownRequest, startCount, recordCount, postCount, raiseOrder, receiveOrder, setKeepers` |
@@ -1162,8 +1180,8 @@ Each letter is one pull request, and in Parts 13 to 25 the server and front end 
 | **20. Fleet** | S, F | Requests, trips, fuel, licences, service | A trip after check-out becomes a late charge. |
 | **21. Messages and notices** | S, F | Notices, routes, chat, announcements | Nobody is told of their own action. Urgent shows within 2 seconds. |
 | **22. IT and printing** | S, F | Devices (kind, place, given to, last seen, lost), a list of open sessions per person, health, errors, printers | A receipt prints from a desk with the internet off. |
-| **22b. Department setup under IT** (drawings approved on 31 December 2026) | S, F | All setup screens in one place, history of each change (5.5) | A department's manager is refused by every setup command, also when a manager opens the screen for them. Each change shows who, when, before and after. |
-| **22c. Receipt style** (drawings approved on 31 December 2026) | S, F | Layouts, header, footer, logo; 80 mm, 58 mm and A4 (5.5) | One receipt prints right on all three papers. After a change of style, a copy of an old receipt looks as it did. A file that is not a picture is refused. |
+| **22b. Department setup under IT** (drawings approved on 31 December 2026) | S, F | All setup screens in one place, history of each change, requests to IT (5.5) | A department's manager is refused by every setup command, also when a manager opens the screen for them, and reads only their own page. IT may do all of it except role access and approvers. Each change shows who, when, before and after. A request is answered once, and who asked is told. |
+| **22c. Receipt look** (drawings approved on 31 December 2026) | S, F | One look: style, name and line, logo, A4 colour, switches, message; 80 mm, 58 mm and A4 (5.5) | One receipt prints right on all three papers. After a change of style, a copy of an old receipt looks as it did. A file that is not a picture is refused. |
 | **23. Central** | S | (a) Central on PostgreSQL, username sign-in, joining. (b) Sync, licences, cloud backup; a rule for the outbox of a hotel that never joins central, which would otherwise grow for ever | A hotel offline for 30 days catches up with nothing lost or doubled. **Restored from an old backup, then synced: central matches the hotel, and lost payments are listed.** One hotel cannot read another. |
 | **24. Owner and platform screens** | F | The admin console and owner portal on central | Totals equal each branch's own. |
 | **25. Reports and e-invoice** | S, F | Reports; sending invoices to the tax service through an approved provider | Invoices wait offline and go in order. |
@@ -1233,12 +1251,12 @@ Files are in `UI/mock/` unless marked. "Settings" is one table of named, checked
 | `property` ROOMS, ROOM_TYPES, RATE_PLANS | `rooms`, `room_types`, `room_type_prices`, `rate_plans`, `rate_plan_types`, `rate_plan_prices`, `rate_days`, `night_rules`. A room's number is a label; its id is separate. | 5 |
 | `tax` TAX | `tax_codes`, also for the withholding rate; amounts on `account_receipts` | 5, 12 |
 | `bookingPolicy`, `extras` | settings; `extras` (airport pickups too, priced per trip) | 5 |
-| `frontOffice` STAYS, ARRIVALS, LATER, DEPARTED, NO_SHOWS, CANCELLED, ENDED | `bookings` by status, `room_nights`, `booking_extras`, `booking_notes` | 6, 8 |
-| `frontOffice` CHARGES, PAYMENTS, REFUNDS, MOVED_OFF, EARNED | `folios`, `folio_entries`, `payments`, `payment_allocations`, `refunds`. `reversed` → a reversal entry; `movedTo` → a pair of entries; EARNED → not needed (nightly entries). | 7 |
+| `frontOffice` STAYS, ARRIVALS, LATER, DEPARTED, NO_SHOWS, CANCELLED, ENDED | `bookings` by status, `room_nights`, `booking_extras` (6); `booking_notes` (8) | 6, 8 |
+| `frontOffice` CHARGES, PAYMENTS, REFUNDS, MOVED_OFF, EARNED | `folios`, `folio_entries`, `payments`, `payment_allocations` (their smallest form in 6, the rest in 7), `refunds`. `reversed` → a reversal entry; `movedTo` → a pair of entries; EARNED → not needed (nightly entries). | 7 |
 | `cancellation` LIST | `booking_endings` | 6 |
 | `groups` GROUPS | `groups`, `group_rooms`, `group_guests`, a group folio and its deposit | 6, 7 |
 | `waitlist` WAITLIST | `waitlist` | 6 |
-| `guests` PROFILES | `guests`, `guest_ids` (encrypted), `guest_notes` | 6 |
+| `guests` PROFILES | `guests`, `guest_notes` (6); `guest_ids`, encrypted (8) | 6, 8 |
 | `guestRequests` REQUESTS; `guestServices` PLANS | `guest_requests` (wake-ups and laundry are kinds), `meal_plans`, `booking_meals` | 13 |
 | `guestLinks` LINKS | `guest_links` (hash only) | 8, 13 |
 | `approvals` LIST, APPROVERS, NAMED | `approvals`, `department_approvers` | 7 |

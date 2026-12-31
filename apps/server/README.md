@@ -62,6 +62,9 @@ From the top folder:
 | `src/modules/people` | Staff, sign-in, sessions, wrong tries, and what each person may open |
 | `src/kernel/roomNights.ts`, `roomCount.ts` | The only code that gives a room to a booking, and the only count of free rooms |
 | `src/modules/property` | Room types, rooms, prices, tax and closed rooms |
+| `src/modules/reservations` | Bookings: making, changing, giving rooms, cancelling |
+| `src/modules/guests` | Guest profiles |
+| `src/modules/finance` | The bill of a booking: deposits and fees |
 | `src/parts.ts` | The list of all commands, reads, jobs and topics the server is made of |
 | `packages/contract` | What the server and the screens share: commands, live events, errors, money, the product's name |
 

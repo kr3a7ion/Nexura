@@ -9,3 +9,9 @@ export const taxRateOn = (db: Db, kind: TaxKind, day: string): number =>
 
 /** The VAT on one night or one charge, rounded to the kobo by itself (section 4.3). */
 export const vatOn = (db: Db, amount: Kobo, day: string): Kobo => mulRate(amount, taxRateOn(db, "vat", day));
+
+/** The part of an amount that is VAT, when the amount includes it. */
+export function vatWithin(db: Db, amount: Kobo, day: string): Kobo {
+  const rate = taxRateOn(db, "vat", day);
+  return Math.round((amount * rate) / (10_000 + rate));
+}
