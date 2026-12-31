@@ -173,7 +173,7 @@ Two servers never run side by side in a hotel. The old one is only a reference. 
 | Hotel database | **SQLite**, WAL mode, `synchronous=FULL`, one server process | One file, no database service to install, patch or repair at 2 a.m., and simple backup. SQLite allows [one writer at a time](https://www.sqlite.org/wal.html). That suits one hotel, and it makes the last-room rule easy to prove. PostgreSQL is stronger with many writers and several servers, which one hotel PC does not have. **Turn back to PostgreSQL if** the load test in Part 9 shows a normal command slower than 100 ms with 40 desks. |
 | Driver | better-sqlite3 13 | Ready-made Windows files [ship in the package](https://www.github.com/WiseLibs/better-sqlite3/releases). Node's own SQLite is still a [release candidate](https://dev.to/fullstackschool/is-nodesqlite-ready-for-production-on-node-26-42mj) in version 26. |
 | Central database | **PostgreSQL 18** | Many hotels write at once. Supported to [November 2030](https://www.postgresql.org/support/versioning). |
-| Tables and queries | Drizzle 0.45, with migrations written as plain SQL files | Already used. Version 1.0 is still a [release candidate](https://orm.drizzle.team/docs/latest-releases); do not adopt it until it is final. |
+| Tables and queries | Drizzle 0.45, with migrations written as plain SQL files | Comes in with the first department that has many columns to read (Part 3). The runner's own tables need a dozen fixed statements, for which it would only be another layer. Version 1.0 is still a [release candidate](https://orm.drizzle.team/docs/latest-releases); do not adopt it until it is final. |
 | Checking input | zod 4, in the shared contract | One definition gives the check, the type and the API document. |
 | Live updates | Server-sent events (section 6.3) | One-way, plain HTTP, reconnects by itself. WebSocket adds a second protocol, and screens already send through commands. |
 | Background jobs | A `jobs` table and one worker loop in the server | Survives a restart. Redis or a queue product is one more thing to break. |
@@ -230,13 +230,14 @@ export const checkIn = command({
   name: "frontOffice.checkIn",
   screens: ["check-in"],                 // who may call it: anyone who can open one of these
   input: z.object({ bookingId: Id, bookingVersion: Version, roomId: Id, /* ... */ }),
-  result: z.object({ stayId: Id, folioId: Id, keys: z.array(KeyState) }),
-  secret: ["keys.code"],                 // never saved or logged
-  refusals: ["ROOM_TAKEN", "ROOM_CLOSED", "ROOM_NOT_READY", "ID_EXPIRED", "SIGNATURE_STALE"],
+  result: z.object({ stayId: Id, folioId: Id, keys: z.array(z.object({ code: secret(z.string()) })) }),
+  refusals: { ROOM_TAKEN: 409, ROOM_CLOSED: 422, ROOM_NOT_READY: 422, SIGNATURE_STALE: 409 },
 });
 ```
 
-From this, the server gets its input check, the front end gets a typed function, and a script writes the OpenAPI document that the Android app will use. **They cannot drift**, because the server does not start with a declared command that has no handler, TypeScript fails when a screen sends the wrong shape, and CI fails if the written API document is out of date.
+**A secret is marked on the field itself, with `secret(...)`.** On the server it is then a `Secret` object, which writes itself as "[secret]" everywhere. Only the one answer to the person who asked shows the text. A list of field names beside the command (an earlier draft) would miss a misspelt name, or a secret that a handler copies into another field.
+
+From this, the server gets its input check, the front end gets a typed function, and a script writes the OpenAPI document that the Android app will use. **They cannot drift**, because the server does not start with a declared command that has no handler, TypeScript fails when a screen sends the wrong shape, and CI fails if the written API document (`docs/server/openapi.json`, written by `pnpm openapi`) is out of date.
 
 ### 3.3 The product name is one setting
 
@@ -331,15 +332,17 @@ A module writes only its own tables. When check-in needs a room marked occupied,
 
 1. Find the session and device. Refuse if ended.
 2. Check access (4.10) and the input's shape.
-3. Do slow, private work: hash a new password. Hashing inside the lock would hold up every desk.
+3. Do slow, private work: hash a new password. Hashing inside the lock would hold up every desk. (Part 3 adds this step with the first password.)
 4. `BEGIN IMMEDIATE`, which takes the one write lock.
 5. Compare the epoch, then look up the idempotency key. If this command already ran, return the first answer.
 6. Run the command. It reads, decides and writes. It never waits for the network.
-7. Write the audit line, outbox rows, live events and jobs.
-8. Commit. Only now is the answer sent.
+7. Write the audit line, outbox rows, live events and jobs. A handler reports each record it changed; the runner writes the rest, so no handler can forget one.
+8. Commit, then note the last audit line in the mark file (7.1). Only now is the answer sent.
 9. Wake the live stream and the job worker.
 
 Because step 6 never waits, another desk is blocked for milliseconds. Anything slow (locks, central, printers) is a job that runs after the commit. Every database connection sets `synchronous=FULL` itself, because SQLite does not remember that setting.
+
+**Jobs.** Jobs of one kind run in turn, and different kinds side by side, so a slow lock service does not hold up printing. A job that fails runs again after 5 seconds, then 10, 20 and so on, up to 15 minutes, and never gives up. It leaves the table only when it has succeeded, so after a power cut it can run twice: **doing a job twice must do no harm.** A failed job can also be overtaken by a later one, so a lock job must look at how things stand now, not only at what it was told.
 
 ### 4.3 Money and VAT
 
@@ -455,11 +458,11 @@ Rows a person edits have a `version` number. A form sends the version it opened 
 
 ### 4.8 Sending twice
 
-- The client makes an idempotency key when the button is pressed, and saves the key and input in the tab's session storage **until it has a definite answer**. After a page reload it asks again with the same key, and the first answer comes back, not a second payment.
+- The client makes an idempotency key when the button is pressed, and saves the key, the input and the epoch of that moment in the tab's session storage **until it has a definite answer**. All three are sent again together. **A secret input, such as a password, is never saved there:** after a page reload the person types it again. A key must never be sent again with a newer epoch, or the server could not know it for an old press. After a page reload it asks again with the same key, and the first answer comes back, not a second payment.
 - The server saves the key, a hash of the input and the answer in the command's own transaction, for 7 days.
 - **Refusals are not saved.** The transaction is rolled back, so the same press can be tried again. After any definite refusal the client makes a new key, because the input will change.
-- The same key with different input is refused.
-- **Secrets are never saved.** The contract marks fields such as temporary passwords, the owner's reset code, the rescue code, door codes and guest links as secret. Outside their own hashed or encrypted field, they are left out of saved answers, approvals, audit lines, logs and the outbox. A repeat of such a command answers "Already done. Make a new code if you did not see it."
+- The same key with different input, or from another person, is refused (`KEY_REUSED`). Secrets are left out of the comparison: from the hash of a short code, the code could be guessed.
+- **Secrets are never saved.** The contract marks fields (3.2) such as temporary passwords, the owner's reset code, the rescue code, door codes and guest links as secret. Outside their own hashed or encrypted field, they are left out of saved answers, approvals, audit lines, logs and the outbox. A repeat of such a command answers `ALREADY_DONE`: "Already done. Make a new code if you did not see it."
 - After a restore, an old key arrives with an old epoch. The server answers `SERVER_RESTORED` and the screen says what to check (section 8.4). It does not try again by itself.
 
 ### 4.9 Errors and lists
@@ -476,7 +479,9 @@ Rows a person edits have a `version` number. A form sends the version it opened 
 | 404 | No such record, or not yours to see. |
 | 409 | Someone else got there first, or the record changed. |
 | 422 | A hotel rule says no. The message is the plain sentence the screens show today. |
+| 413 | Too much was sent at once. |
 | 429 | Too many tries. |
+| 500 | A fault in the server. Nothing was saved. The request id finds it in the log. |
 | 503 | Being updated or starting. Try again. |
 
 The front end's refusals are already plain sentences returned by its functions, so `message` takes their place without new screen text.
@@ -501,7 +506,7 @@ An approval row stores the command's name, its checked input, who asked and why.
 
 ### 4.12 Audit log
 
-One table that is only added to: who, device, command, record, before and after, business date, time. Each line holds the hash of the line before, so a removed or edited line shows. Fields marked secret are left out and ID numbers are masked. The front end's activity list becomes a view of it. The last hash of each day goes to central, so even someone with the database file cannot quietly rewrite an old day.
+One table that is only added to: who, device, command, record, before and after, business date, time. Each line holds the hash of the line before, so a removed or edited line shows. The server checks the whole chain at each start (about a second for 200,000 lines), writes a fault to the log, and starts anyway. The business date stays empty until Part 8. Fields marked secret are left out and ID numbers are masked. The front end's activity list becomes a view of it. The last hash of each day goes to central, so even someone with the database file cannot quietly rewrite an old day.
 
 ---
 
@@ -616,8 +621,8 @@ The full list is one command for each writing function in `UI/mock/*.ts`. Each p
 
 - `GET /v1/live` is a stream. Each event: `{ epoch, seq, topic, record, id, version, at }`.
 - **An event says what changed, not the content.** The screen reads the record through the normal, access-checked route. Topics are also filtered: a person gets events only for lists they may open.
-- Events are written in the command's transaction. A screen that reconnects sends its last `epoch` and `seq` and gets what it missed. Events are kept for 48 hours. An older screen, or one from another epoch, loads everything again.
-- A heartbeat goes out every 15 seconds. After 35 seconds without one, the screen shows "Local Server Unreachable", using the front end's `netState` (`UI/suite/live.ts`).
+- Events are written in the command's transaction. Each has an id, `<epoch>:<seq>`. A screen that reconnects sends the last id in the `Last-Event-ID` header, as browsers do by themselves, and gets what it missed. Events are kept for 48 hours. An older screen, one from another epoch, or a new one gets a `reload` message first and loads everything. A screen opens the stream **before** it loads its lists, so no change falls between the two. The epoch it sends with commands also comes from here.
+- A `heartbeat` message goes out every 15 seconds. (It is a real message, because a page cannot see the comments that such streams usually use.) At each one the server also checks that the person is still signed in. After 35 seconds without one, the screen shows "Local Server Unreachable", using the front end's `netState` (`UI/suite/live.ts`).
 - Browsers limit open connections to one address over HTTP/1.1, so one tab holds the stream and shares it with the others.
 - The Android app uses the same stream while open. A notice to a closed phone needs a cloud push and so the internet. A task is therefore always in the app's list, never only in a push message.
 
@@ -631,8 +636,8 @@ Each command writes `outbox` rows in its own transaction: `{ epoch, seq, record_
 
 **After a restore, versions and `seq` go back in time**, so "newer wins" would quietly keep the wrong record. (The reviewer proved this with a simulation of draft 1.) A new epoch prevents it:
 
-1. The restore gives the database a new `epoch`. If someone copies an old database file by hand, a small file kept outside the database shows a higher `seq` at start-up, and the server treats it as a restore. Central keeps the hash of each row by `seq`. A repeated `seq` with the same content is accepted and answered as already saved. A repeated `seq` with different content means the database went back in time, and central refuses it, which forces a new epoch.
-2. The first message says "new epoch, continues from old epoch at seq N". Central freezes the old epoch.
+1. The restore gives the database a new `epoch`. If someone copies an old database file by hand, the server notices at start-up. After every commit it notes the epoch and the number and hash of the last audit line in a small file beside the database, `last-saved.mark`. If the database does not hold exactly that line, or the file is missing or damaged, the server treats it as a restore. The audit line is used and not `seq`, because every command writes one, and its hash also shows a copy that went its own way. **Backups must leave this file out.** What it cannot catch is an older copy of the whole folder, mark included; central catches that when the hotel next sends. The mark is also not forced to the disk, so a power cut may leave it a few seconds old; an older copy put back before the next start could then go unnoticed. Central keeps the hash of each row by `seq`. A repeated `seq` with the same content is accepted and answered as already saved. A repeated `seq` with different content means the database went back in time, and central refuses it, which forces a new epoch.
+2. The first message says "new epoch, continues from old epoch at seq N". Central freezes the old epoch. The table `epochs` keeps N. The rows still waiting in the outbox are removed, because step 3 sends everything.
 3. The hotel sends **all** its current records under the new epoch. Central builds the new picture beside the old one and switches when it is complete. Reports use the old one until then.
 4. Records central had and the hotel does not are not deleted. They are listed at both ends as **"Lost with the disk"**, payments first, for a manager to enter again or dismiss. Central never writes them into the hotel by itself; the hotel stays the only writer.
 
@@ -1052,13 +1057,13 @@ Each letter is one pull request, and in Parts 13 to 25 the server and front end 
 | Part | Who | What | Done when |
 |---|---|---|---|
 | **1. Ground** | S | pnpm workspace, `@hms/contract` with money and brand, `apps/server` with settings, SQLite, migration runner, transactions, errors, logs, `/v1/health`; Node 26 in CI | The server starts on Windows and Linux from an empty folder. **`synchronous` reads 2 on every connection, after writing and after reopening.** The name check passes. Killing the process during writes leaves a sound database. (Only Part 11's plug-pull proves a power cut.) |
-| **2. Command runner** | S | Access hook, idempotency, epoch, audit chain, outbox, events, jobs, live stream; one real command, `settings.setHotelName` | The same key sent 50 times at once changes one row. A stream cut and reopened misses nothing. **After the database is swapped for an older copy, the epoch changes, screens reload and an old key is not run again.** A secret field is in no saved answer, approval, audit line or outbox row. |
-| **3. People and sign-in** | S | Users, sessions, roles, screens, blocks, lockout, owner's reset code, devices, first-run setup | `accounts.test.ts` passes against the server, apart from the lockout change (9.1). Taking a screen away stops its commands and its live events at once. |
-| **4. Front end joins** | S (a), F (b, c) | (a) **Android certificate trial first**, then the rescue code, certificate authority and "Connect this computer". (b) Ids on bill lines (also in saved void approvals) and people, full dates, all in one change of `SHAPE`; name in one place; still in Nexura-UI and in try-out mode. (c) Import into `apps/web`, `useAction`, `pick`, mode switch, sign-in and setup on the server | (a) A Windows desk and an Android tablet open a page with no warning, or the wrapper app is chosen. (b, c) Try-out mode passes all its tests. In server mode a new hotel is set up and staff sign in. |
+| **2. Command runner** | S | Access hook, idempotency, epoch, audit chain, outbox, events, jobs, live stream; one real command, `settings.setHotelName` | The same key sent 50 times at once changes one row. A stream cut and reopened misses nothing. **After the database is swapped for an older copy, the epoch changes, screens reload and an old key is not run again.** A secret field is in no saved answer, audit line, outbox row, event or job. (Approvals come in Part 7, which repeats this test for them.) **With no sign-in yet, the running server refuses every command and stream.** |
+| **3. People and sign-in** | S | Users, sessions, roles, screens, blocks, lockout, owner's reset code, devices, first-run setup; a limit on live streams for each person | `accounts.test.ts` passes against the server, apart from the lockout change (9.1). Taking a screen away stops its commands and its live events at once. |
+| **4. Front end joins** | S (a), F (b, c) | (a) **Android certificate trial first**, then the rescue code, certificate authority and "Connect this computer". (b) Ids on bill lines (also in saved void approvals) and people, full dates, all in one change of `SHAPE`; name in one place; still in Nexura-UI and in try-out mode. (c) Import into `apps/web`, `useAction` (which never saves a secret input in session storage, 4.8), `pick`, mode switch, sign-in and setup on the server | (a) A Windows desk and an Android tablet open a page with no warning, or the wrapper app is chosen. (b, c) Try-out mode passes all its tests. In server mode a new hotel is set up and staff sign in. |
 | **5. Property and rooms** | S | Types, rooms, rates, tax, closures, `room_nights`, counting | Every row-change case in 4.6 that needs no group passes. For 500 random hotels with bookings and closures but no groups, the count equals `nightOf`, or is below zero where `nightOf` says 0. |
 | **6. Reservations** | S | (a) Bookings with folio and deposit, guests, assignment, swap, cancellation. (b) Groups, group folio, waitlist | (a) 200 desks ask for the last room and exactly one gets it. No booking is taken silently that has no single room. (b) The 500-hotel test runs again with groups. Two waiting guests are never offered the same suite. |
 | **7. Bills and approvals** | S | (a) Ledger, tax, payments, receipts, bill to company or group (creates `accounts`). (b) Discounts, voids, refunds, approvals | Random mixes always balance. Check-in total equals final total. A failed approval is still recorded as "too late". Nobody approves their own. |
-| **8. Stay and the day** | S | (a) Check in, walk in, check out, move, extend, leave early; room state; a pretend lock. Creates small versions of `notices`, `keys`, `guest_links` and `lock_jobs`, which Parts 13, 18 and 21 complete. (b) **`closeDay`**: move the date, post nights, write the day's journal, blockers, hotel day, several missed days | A simulated week with arrivals, stays, early leavers and two missed days ends with the right bills. At 7 a.m. with yesterday open, today's guests check in and out. A guest leaving at 5 a.m. on the due day pays for the night slept and no fee. The day's journal balances. Killing the server at any step leaves all or nothing. |
+| **8. Stay and the day** | S | (a) Check in, walk in, check out, move, extend, leave early; room state; a pretend lock. Creates small versions of `notices`, `keys`, `guest_links` and `lock_jobs`, which Parts 13, 18 and 21 complete. (b) **`closeDay`**: move the date, post nights, write the day's journal, blockers, hotel day, several missed days; the clock check (4.4) also guards what runs by time: a clock wrongly set ahead would remove saved answers too early, and one set back again would leave failed jobs waiting | A simulated week with arrivals, stays, early leavers and two missed days ends with the right bills. At 7 a.m. with yesterday open, today's guests check in and out. A guest leaving at 5 a.m. on the due day pays for the night slept and no fee. The day's journal balances. Killing the server at any step leaves all or nothing. |
 | **9. Front desk live** | F (a), S (b) | (a) Front Office, Reservations, room board and a plain "Close the day" page: async, then on the server. (b) Load test and fixes | Two browsers sell the last room in Playwright and one is told no. 40 desks: 95% of commands under 100 ms. |
 | **10. Signature** | S (a, c), F (b) | (a) The setting for each desk, pairing, requests, frozen documents, walk-in drafts, signing on this screen and on paper. (b) The `/sign` page and the walk-in signing step, **drawn in Figma and approved by Gideon before any code**, his standing rule for new screens; also the setting on the Devices page. (c) The signature pad: a trial of SigCaptX first, then the adapter, its permission and the test signature | (a, b) Signed with a real pen on the bought tablet. A changed rate makes the signature stale. A card printed a week later matches its hash. A desk changed from one device to another keeps and prints its old signatures. (c) **Signed on a real pad on a Windows desk, with the internet off**, after the card was read on the desk's screen. With the pad unplugged, the guest still checks in. The tablet does not wait for (c). |
 | **11. Windows** | S | (a) Installer, service, disk test, upgrade with way back. (b) Backup and restore | On a clean Windows PC, no typing of commands. **The plug pulled 20 times during use: nothing confirmed is lost.** Restore on a second PC from an old backup with only the rescue code; no invoice number repeats. |
@@ -1068,12 +1073,12 @@ Each letter is one pull request, and in Parts 13 to 25 the server and front end 
 | **15. Restaurant** | S, F | Orders, kitchen, void, comp, pay, charge to room, table bookings, stock links | Paid-at-table sales appear in the day's revenue and VAT. |
 | **16. Maintenance** | S, F | Faults, jobs, targets, parts, closures, planned work, assets, vendors, permits, safety | Parts leave stock at verification, not before. A closed room comes off sale that night only. |
 | **17. Power** | S, F | Diesel, generators, meters, outages | One person cannot sign both sides of a delivery. |
-| **18. Real locks** | S, F | TTLock, prepared codes, cards, door events, unlock, staff keys | Tried on a real lock, online and with the internet cut for three days. |
+| **18. Real locks** | S, F | TTLock, prepared codes, cards, door events, unlock, staff keys; a time limit on every job that uses the network, because a call that never ends holds up all later jobs of its kind | Tried on a real lock, online and with the internet cut for three days. |
 | **19. People and handover** | S, F | Attendance, leave, roster, teams, handover | Both people sign; the cash count matches note by note. |
 | **20. Fleet** | S, F | Requests, trips, fuel, licences, service | A trip after check-out becomes a late charge. |
 | **21. Messages and notices** | S, F | Notices, routes, chat, announcements | Nobody is told of their own action. Urgent shows within 2 seconds. |
 | **22. IT and printing** | S, F | Devices, health, errors, printers | A receipt prints from a desk with the internet off. |
-| **23. Central** | S | (a) Central on PostgreSQL, username sign-in, joining. (b) Sync, licences, cloud backup | A hotel offline for 30 days catches up with nothing lost or doubled. **Restored from an old backup, then synced: central matches the hotel, and lost payments are listed.** One hotel cannot read another. |
+| **23. Central** | S | (a) Central on PostgreSQL, username sign-in, joining. (b) Sync, licences, cloud backup; a rule for the outbox of a hotel that never joins central, which would otherwise grow for ever | A hotel offline for 30 days catches up with nothing lost or doubled. **Restored from an old backup, then synced: central matches the hotel, and lost payments are listed.** One hotel cannot read another. |
 | **24. Owner and platform screens** | F | The admin console and owner portal on central | Totals equal each branch's own. |
 | **25. Reports and e-invoice** | S, F | Reports; sending invoices to the tax service through an approved provider | Invoices wait offline and go in order. |
 | **26. Finish** | S, F | Remove old apps; data-protection jobs; outside security test; full rehearsal | A pretend hotel runs a week, with power and internet cuts, on the new system alone. |
@@ -1183,7 +1188,7 @@ Files are in `UI/mock/` unless marked. "Settings" is one table of named, checked
 | `system` SERVER, BACKUPS; `errors` LOG; `activity` | `backups`, `error_log`, a view of `audit_log` | 11, 22 |
 | `portalExtensions` | Tables at central | 23, 24 |
 
-System tables with no screen: `server_state` (epoch), `counters`, `number_gaps`, `outbox`, `events`, `jobs`, `idempotency_keys`, `files`, `signatures`, `audit_log`, `schema_migrations`.
+System tables with no screen: `epochs`, `counters`, `number_gaps`, `outbox`, `events`, `jobs`, `idempotency_keys`, `files`, `signatures`, `audit_log`, `schema_migrations`.
 
 **No table needed**, because they only calculate or format: the `*Home` files apart from the settings named above, `rooms`, `quickCheckIn`, `handshake`, `code39`, `csv`, `priceLines`, `reports`, `words`. `fieldApp` is sample data for the later Android app.
 
@@ -1197,7 +1202,7 @@ Counts are written cases. **Move** means nearly unchanged; **rewrite** means the
 | `migrations` (15) | Move. Dropped: adopting an old server's database, which is now refused (3 cases, with the two about its money columns), and restoring by itself after a failed migration. A failed migration is undone, and the copy made before it is kept; restoring is Part 11's job, because it needs a new epoch. | 1 |
 | `request-hygiene` (6) | Move | 1 |
 | `secrets` (8) | Rewrite: random key files, rescue code. Part 4a needs the first key, for the certificate authority. | 4a, 11 |
-| `concurrency` (6) | Rewrite against the command runner | 2, 6 |
+| `concurrency` (6) | Rewrite against the command runner. Part 2: a failure part-way leaves nothing (2 cases). Part 6: the last room, the unique index and same-day turnover (3). Part 8: 20 check-ins at once (1). | 2, 6, 8 |
 | `auth-login` (9) | Rewrite for usernames | 3 |
 | `rbac-permissions` (5), `route-permissions` (5) | Rewrite for screens | 3 |
 | `security` (13) | Rewrite; its production-origin case must also try the server's own address | 3, 4a |
@@ -1210,5 +1215,5 @@ Counts are written cases. **Move** means nearly unchanged; **rewrite** means the
 | `offline-continue` (4) | Rewrite as "server restarts during work" | 8 |
 | `backup-health` (19) | Rewrite with the new key and restore | 11 |
 | `doorlock` (10) | Rewrite | 18 |
-| `payments` (22) | Postponed with online cards. Its "never twice" cases are rewritten now | 2 |
+| `payments` (22) | Postponed with online cards. Its "never twice" cases are rewritten now (3): the same key gives one change, a missing key is refused, and a repeat gives the first answer. **Changed:** the old server also repeated a failure; now a refusal is not kept (4.8). | 2 |
 | `updater` (23) | Dropped: it swaps Docker containers | – |

@@ -241,6 +241,13 @@ test("an upgrade stops when the copy before it cannot be made", () => {
 });
 
 describe("migration files", () => {
+  test("that ship with the program load, and count up from 1", () => {
+    const shipped = loadMigrations(path.join(import.meta.dirname, "..", "src", "migrations"));
+    assert.ok(shipped.length > 0);
+    assert.deepEqual(shipped.map((m) => m.version), shipped.map((_, i) => i + 1));
+  });
+
+
   test("may not start or end a transaction themselves", () => {
     for (const sql of [
       "COMMIT;",

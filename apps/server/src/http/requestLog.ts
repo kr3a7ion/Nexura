@@ -12,7 +12,7 @@ export function requestLog(log: Logger): RequestHandler {
     res.on("close", () => {
       const route: string = req.route?.path ?? "none";
       const fields = { requestId, method, route, status: res.statusCode, ms: Math.round(performance.now() - startedAt) };
-      if (!res.writableFinished) log.warn(fields, "caller left before the answer");
+      if (!res.headersSent) log.warn(fields, "caller left before the answer");
       else if (res.statusCode >= 500) log.error(fields, "request");
       else log.info(fields, "request");
     });

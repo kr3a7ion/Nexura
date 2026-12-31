@@ -49,6 +49,8 @@ test("starts from an empty folder, survives being killed, and starts again", asy
     const res = await fetch(`${await address(server)}/v1/health`);
     assert.equal(res.status, 200, run);
     assert.equal(HealthResponse.parse(await res.json()).ok, true, run);
+    const command = await fetch(`${await address(server)}/v1/commands/settings.setHotelName`, { method: "POST" });
+    assert.equal(command.status, 401, "nobody can give a command before there is a sign-in");
     await stop(server.child, "SIGKILL");
   }
   assert.ok(fs.existsSync(path.join(dataDir, "hotel.db")));

@@ -1,0 +1,40 @@
+import type { z } from "zod";
+
+/** Names one press of a button. Sending the same key again gives the first answer, and does nothing new. */
+export const KEY_HEADER = "idempotency-key";
+/** The server's epoch, as the live stream last gave it. A restored server has a new one. */
+export const EPOCH_HEADER = "x-hms-epoch";
+
+/** Who may do or hear something: whoever can open one of these screens, or everyone who is signed in. */
+export type Audience = readonly string[] | "everyone";
+
+/** Codes a command may refuse with, and the HTTP status of each. */
+export type Refusals = Readonly<Record<string, 400 | 401 | 403 | 404 | 409 | 422 | 429>>;
+
+/** One thing a person does. The server, the screens and the API document are all made from this. */
+export interface Command<Input extends z.ZodType = z.ZodType, Result extends z.ZodType = z.ZodType, R extends Refusals = Refusals> {
+  /** <department>.<action>. It never changes: a different command gets a different name. */
+  name: string;
+  screens: Audience;
+  input: Input;
+  result: Result;
+  refusals: R;
+}
+
+export const command = <Input extends z.ZodObject, Result extends z.ZodObject, const R extends Refusals>(
+  declared: Command<Input, Result, R>,
+): Command<Input, Result, R> => declared;
+
+/** What any command may answer, besides its own refusals. */
+export const COMMON_REFUSALS = {
+  INVALID_REQUEST: 400,
+  INVALID_INPUT: 400,
+  NOT_SIGNED_IN: 401,
+  NOT_ALLOWED: 403,
+  /** This key was used for something else. */
+  KEY_REUSED: 409,
+  /** It ran before, and its answer held a secret that was not kept. */
+  ALREADY_DONE: 409,
+  /** The server went back to an older copy. Check what is there before trying again. */
+  SERVER_RESTORED: 409,
+} as const satisfies Refusals;
