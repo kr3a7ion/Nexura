@@ -136,16 +136,21 @@ function heldNights({ db, today, refuse }: RoomContext, bookingId: string): Row[
 
 function placeIn(context: RoomContext, bookingId: string, nights: readonly string[], roomId: string): void {
   const roomTypeId = mustBeFree(context, roomId, nights, bookingId);
-  context.db.prepare(`
-    UPDATE room_nights SET room_id = ?, room_type_id = ? WHERE booking_id = ? AND occupies = 1 AND night >= ?`)
-    .run(roomId, roomTypeId, bookingId, context.today);
+  const place = context.db.prepare("UPDATE room_nights SET room_id = ?, room_type_id = ? WHERE booking_id = ? AND night = ?");
+  for (const night of nights) place.run(roomId, roomTypeId, bookingId, night);
 }
 
-/** Gives a booking its room, or moves the guest to another one. Nights already slept keep their room, and all keep their rate. */
-export function giveRoom(context: RoomContext, bookingId: string, roomId: string): void {
+/**
+ * Gives a booking its room, or moves the guest. Nights already slept keep their room, and all keep their rate.
+ * More than one room is a split stay, which the guest agreed to.
+ */
+export function giveRoom(context: RoomContext, bookingId: string, roomOn: string | ((night: string) => string)): void {
   immediateTransaction(context.db, () => {
     const nights = heldNights(context, bookingId).map(({ night }) => night);
-    withoutOverbooking(context, nights, () => placeIn(context, bookingId, nights, roomId));
+    const byRoom = Map.groupBy(nights, (night) => (typeof roomOn === "string" ? roomOn : roomOn(night)));
+    withoutOverbooking(context, nights, () => {
+      for (const [roomId, inRoom] of byRoom) placeIn(context, bookingId, inRoom, roomId);
+    });
   });
 }
 
@@ -199,11 +204,11 @@ export function endStay({ db, today }: Pick<RoomContext, "db" | "today">, bookin
   });
 }
 
-/** Gives back the nights not yet on the bill, from one night on: a cancelled, missed or shortened booking. */
-export function dropNights(db: Db, bookingId: string, from: string): string[] {
+/** Gives back the nights not yet on the bill, from one night until another: a cancelled, missed or changed booking. */
+export function dropNights(db: Db, bookingId: string, from: string, until = "9999-12-31"): string[] {
   const nights = db.prepare(`
-    UPDATE room_nights SET charge = 'dropped', occupies = 0 WHERE booking_id = ? AND night >= ? AND charge = 'planned' RETURNING night`)
-    .pluck().all(bookingId, from) as string[];
+    UPDATE room_nights SET charge = 'dropped', occupies = 0 WHERE booking_id = ? AND night >= ? AND night < ? AND charge = 'planned' RETURNING night`)
+    .pluck().all(bookingId, from, until) as string[];
   return nights.sort();
 }
 

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Audience } from "./command.ts";
+import { BOOKING_SCREENS } from "./reservations/fields.ts";
 
 /** The lists a change can belong to, and who hears of it. */
 export const TOPICS: Readonly<Record<string, Audience>> = {
@@ -9,11 +10,14 @@ export const TOPICS: Readonly<Record<string, Audience>> = {
   devices: ["device-management"],
   rooms: "everyone",
   rates: ["rate-management", "rate-calendar", "new-reservation", "walk-in", "check-in", "group-bookings", "reservation-grid", "room-types"],
-  // Counts of free rooms. A screen also loads them again when the working day changes.
+  // Bookings and closed rooms, so also the counts of free rooms. A screen loads counts again when the working day changes.
   nights: [
-    "availability-board", "rate-calendar", "reservation-grid", "new-reservation", "walk-in", "group-bookings", "waitlist",
-    "dashboard-mgmt", "room-types", "rp-occupancy", "work-orders", "room-assignment", "hk-board",
+    ...BOOKING_SCREENS, "availability-board", "rate-calendar", "group-bookings", "waitlist",
+    "dashboard-mgmt", "room-types", "rp-occupancy", "work-orders", "hk-board",
   ],
+  guests: BOOKING_SCREENS,
+  // Folios and payments.
+  bills: BOOKING_SCREENS,
 };
 
 /**

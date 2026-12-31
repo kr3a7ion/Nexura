@@ -1,22 +1,21 @@
 import { z } from "zod";
 import { command } from "../command.ts";
+import { BankAccountNumber, Email, Phone, TaxNumber } from "../contact.ts";
 import { NOTHING, read } from "../read.ts";
 
-const optional = (pattern: RegExp, message: string) =>
-  z.string().trim().max(80).refine((text) => text === "" || pattern.test(text), message).default("");
-const ClockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Enter the time as HH:MM.");
+export const ClockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Enter the time as HH:MM.");
 const Percent = z.int().min(0).max(100, "Enter 0 to 100 percent.");
 
 /** Printed on bills. Whatever is empty is left off the paper. */
 export const HotelDetails = z.strictObject({
   address: z.string().trim().max(200).default(""),
   legalName: z.string().trim().max(120).default(""),
-  tin: optional(/^\d[\d\s-]{7,16}$/, "Enter the tax number as digits, like 12345678-0001, or leave it empty."),
-  phone: optional(/^(?=(?:\D*\d){7})[+\d][\d\s()-]*$/, "Enter a phone number like 0803 123 4567, or leave it empty."),
-  email: optional(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, "Enter an email like info@hotel.com, or leave it empty."),
+  tin: TaxNumber,
+  phone: Phone,
+  email: Email,
   bankName: z.string().trim().max(80).default(""),
   bankAccountName: z.string().trim().max(120).default(""),
-  bankAccountNo: optional(/^\d{10}$/, "Enter the 10-digit bank account number, or leave it empty."),
+  bankAccountNo: BankAccountNumber,
   checkInTime: ClockTime.default("14:00"),
   checkOutTime: ClockTime.default("11:00"),
 });

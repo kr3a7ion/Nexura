@@ -6,18 +6,27 @@ import { test } from "vitest";
 import { openDatabase } from "../src/kernel/db.ts";
 import { runMigrations } from "../src/kernel/migrate.ts";
 import { readHotel } from "../src/modules/settings/public.ts";
+import { countNights } from "../src/kernel/roomCount.ts";
+import { addClosure } from "../src/modules/property/closures.ts";
+import { addRooms, contextOf, hold, TODAY } from "./smallHotel.ts";
 import { tempDir } from "./tempDir.ts";
 
 const SHIPPED = path.join(import.meta.dirname, "..", "src", "migrations");
 
-test("the tables for rooms arrive in a hotel that already has people and settings, and touch neither", () => {
+/** Opens a database as an older version left it. `migrate()` then brings it up to date. */
+function openOlder(before: string) {
   const dir = tempDir();
   const older = path.join(dir, "older");
   fs.mkdirSync(older);
-  for (const file of fs.readdirSync(SHIPPED)) if (file < "0003") fs.copyFileSync(path.join(SHIPPED, file), path.join(older, file));
+  for (const file of fs.readdirSync(SHIPPED)) if (file < before) fs.copyFileSync(path.join(SHIPPED, file), path.join(older, file));
   const db = openDatabase(path.join(dir, "hotel.db"));
-  const migrate = (migrationsDir: string) => runMigrations(db, { migrationsDir, backupDir: path.join(dir, "backups"), log: pino({ level: "silent" }) });
-  migrate(older);
+  const run = (migrationsDir: string) => runMigrations(db, { migrationsDir, backupDir: path.join(dir, "backups"), log: pino({ level: "silent" }) });
+  run(older);
+  return { db, migrate: () => run(SHIPPED) };
+}
+
+test("the tables for rooms arrive in a hotel that already has people and settings, and touch neither", () => {
+  const { db, migrate } = openOlder("0003");
   db.exec(`
     UPDATE hotel SET name = 'Palm View Lodge', version = 7, set_up_at = 5;
     UPDATE departments SET is_on = 0 WHERE id = 'fleet';
@@ -28,12 +37,36 @@ test("the tables for rooms arrive in a hotel that already has people and setting
   const kept = () => ["departments", "staff", "users", "sessions", "role_closed_screens"].map((table) => db.prepare(`SELECT * FROM ${table}`).all());
   const before = kept();
 
-  migrate(SHIPPED);
+  migrate();
   assert.deepEqual(kept(), before);
   assert.deepEqual(db.pragma("foreign_key_check"), []);
   const { name, version, setUpAt, businessDate, departmentsOn, bookingPolicy, extras } = readHotel(db);
   assert.deepEqual([name, version, setUpAt, businessDate, extras], ["Palm View Lodge", 7, 5, null, []]);
   assert.ok(!departmentsOn.includes("fleet"));
   assert.equal(bookingPolicy.depositNights, 1, "what the hotel never set has its starting value");
+  db.close();
+});
+
+test("the tables for bookings arrive in a hotel with rooms, prices and closed rooms, which can then take bookings", () => {
+  const { db, migrate } = openOlder("0004");
+  addRooms(db, { Standard: ["101", "102"], Deluxe: ["201"] });
+  db.exec(`
+    UPDATE hotel SET name = 'Palm View Lodge', version = 9, set_up_at = 5, business_date = '${TODAY}';
+    INSERT INTO room_type_prices VALUES ('Standard', '2000-01-01', 3500000), ('Deluxe', '2000-01-01', 5500000);
+    INSERT INTO rate_plans (id, name, dates, is_on, created_at, created_by, updated_at) VALUES ('plan', 'Standard Rate', '', 1, 0, 'p', 0);
+    INSERT INTO rate_plan_types VALUES ('plan', 'Standard');
+    INSERT INTO extras VALUES (0, 'Breakfast', 450000, 'night');`);
+  addClosure(db, { roomId: "201", from: TODAY, until: null, reason: "Broken window" }, { personId: "p", now: 0, today: TODAY });
+  const tables = db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT IN ('schema_migrations', 'room_nights')").pluck().all() as string[];
+  const kept = () => tables.map((table) => [table, db.prepare(`SELECT * FROM "${table}"`).all()]);
+  const before = kept();
+
+  migrate();
+  assert.deepEqual(kept(), before);
+  assert.deepEqual(db.pragma("foreign_key_check"), []);
+  hold(contextOf(db), { bookingId: "A", roomTypeId: "Standard", nights: [{ night: TODAY, rateKobo: 1, roomId: "101" }] });
+  assert.deepEqual(countNights(db, TODAY, 1).map(({ roomTypeId, free }) => [roomTypeId, free]), [["Standard", 1], ["Deluxe", 0]]);
+  assert.throws(() => db.prepare("UPDATE room_nights SET booking_id = 'nobody'").run(), /FOREIGN KEY/);
+  assert.throws(() => db.prepare("DELETE FROM bookings").run(), /FOREIGN KEY/);
   db.close();
 });

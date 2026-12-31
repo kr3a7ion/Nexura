@@ -118,8 +118,9 @@ test("prices start at ₦1, and dates end with the century: anything else is ref
 
 test("tax: each rate from its day, later ones listed, none in the past", async () => {
   const { owner, hire, night, server } = await openWithRooms();
-  const finance = (await hire("FIN")).desk;
-  const set = (kind: string, rateBp: number, n: number) => finance.send("property.setTax", { kind, rateBp, from: night(n) });
+  const manager = (await hire("MGT")).desk;
+  const set = (kind: string, rateBp: number, n: number) => manager.send("property.setTax", { kind, rateBp, from: night(n) });
+  assert.equal(await (await hire("FIN")).desk.refused("property.setTax", { kind: "vat", rateBp: 0, from: night(1) }), "NOT_YOURS", "setup is not for Finance");
   assert.equal((await set("vat", 1000, 30)).status, 200);
   assert.equal((await set("vat", 1250, 30)).status, 200, "a rate still to come can be put right");
   assert.equal((await set("tourismLevy", 100, 0)).status, 200);
@@ -130,7 +131,7 @@ test("tax: each rate from its day, later ones listed, none in the past", async (
   const rates = (n: number) => ["vat", "tourismLevy", "consumption", "withholding"].map((kind) => taxRateOn(server.db, kind as "vat", night(n)));
   assert.deepEqual(rates(29), [750, 100, 0, 500]);
   assert.deepEqual(rates(30), [1250, 100, 0, 500]);
-  assert.deepEqual((await finance.read("property/taxes")).body.items[0], { kind: "vat", rateBp: 750, later: [{ from: night(30), rateBp: 1250 }] });
+  assert.deepEqual((await manager.read("property/taxes")).body.items[0], { kind: "vat", rateBp: 750, later: [{ from: night(30), rateBp: 1250 }] });
 });
 
 test("VAT began in February 2020 at 7.5%, and is rounded to the kobo, half up", () => {

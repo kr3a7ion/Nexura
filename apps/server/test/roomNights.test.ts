@@ -4,9 +4,9 @@ import { beforeEach, onTestFinished, test } from "vitest";
 import type { Db } from "../src/kernel/db.ts";
 import { addNights, nightsBetween } from "../src/kernel/nights.ts";
 import { countNights } from "../src/kernel/roomCount.ts";
-import { dropNights, endStay, giveRoom, hitsOf, holdNights, swapRooms, type RoomContext } from "../src/kernel/roomNights.ts";
+import { dropNights, endStay, giveRoom, hitsOf, swapRooms, type RoomContext } from "../src/kernel/roomNights.ts";
 import { addClosure } from "../src/modules/property/closures.ts";
-import { addRooms, contextOf, newDatabase, Refused, TODAY } from "./smallHotel.ts";
+import { addBookings, addRooms, contextOf, hold, newDatabase, Refused, TODAY } from "./smallHotel.ts";
 import { tempDir } from "./tempDir.ts";
 
 /** Night 0 is the working day. */
@@ -33,7 +33,7 @@ interface Booking {
 
 function book(bookingId: string, { type = "Deluxe", room = null, from = 0, nights = 1, rate = 5_500_000 }: Booking = {}, context = desk): void {
   const list = Array.from({ length: nights }, (_, i) => ({ night: night(from + i), rateKobo: rate, roomId: room }));
-  holdNights(context, { bookingId, roomTypeId: type, nights: list });
+  hold(context, { bookingId, roomTypeId: type, nights: list });
 }
 
 /** Each night as "0 Deluxe 201 planned", with "free" when it holds no room. */
@@ -74,6 +74,7 @@ test("a booking with a room", () => {
 test("the unique index refuses one room twice, whatever the code does", () => {
   const add = db.prepare(`
     INSERT INTO room_nights (booking_id, night, room_type_id, room_id, rate_kobo, occupies, charge) VALUES (?, ?, 'Deluxe', ?, 1, ?, 'planned')`);
+  addBookings(db, ["A", "B", "C", "D", "E", "F"]);
   add.run("A", night(0), "201", 1);
   assert.throws(() => add.run("B", night(0), "201", 1), /UNIQUE constraint failed: room_nights.room_id, room_nights.night/);
   add.run("C", night(0), "201", 0);
@@ -274,7 +275,7 @@ test("no single room for the stay: the answer is the split with the fewest moves
 
   const nights = details.split.flatMap(({ roomId, from, until }: { roomId: string; from: string; until: string }) =>
     nightsBetween(from, until).map((each) => ({ night: each, rateKobo: 1, roomId })));
-  holdNights(desk, { bookingId: "A", roomTypeId: "Standard", nights });
+  hold(desk, { bookingId: "A", roomTypeId: "Standard", nights });
   assert.deepEqual(rowsOf("A").map((row) => row.split(" ")[2]), ["102", "102", "101", "101"]);
 });
 

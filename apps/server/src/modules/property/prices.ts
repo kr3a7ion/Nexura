@@ -58,8 +58,22 @@ export interface Quote {
   problem: string | null;
 }
 
-/** The price and VAT of each night of a new stay. Each night has the price and the tax of its own date. */
-export function quoteStay(db: Db, stay: { ratePlanId: string; roomTypeId: string; from: string; nights: number }): Quote {
+/** Why a stay of this length may not include these nights, or null. */
+export function shortStayProblem(db: Db, roomTypeId: string, nights: readonly string[], length: number): string | null {
+  for (const night of nights) {
+    const { minNights } = rulesOn(db, roomTypeId, night);
+    if (length < minNights) return `A stay over ${sayNight(night)} must be at least ${minNights} nights.`;
+  }
+  return null;
+}
+
+/**
+ * The price and VAT of each night of a stay. Each night has the price and the tax of its own date.
+ * `held` are nights the guest already has: a rule made later does not touch them.
+ */
+export function quoteStay(
+  db: Db, stay: { ratePlanId: string; roomTypeId: string; from: string; nights: number }, held: readonly string[] = [],
+): Quote {
   const { ratePlanId, roomTypeId, from, nights } = stay;
   const sold = db.prepare(`
     SELECT 1 FROM rate_plans p JOIN rate_plan_types t ON t.rate_plan_id = p.id
@@ -71,10 +85,10 @@ export function quoteStay(db: Db, stay: { ratePlanId: string; roomTypeId: string
   for (let i = 0; i < nights; i++) {
     const night = addNights(from, i);
     const { priceKobo } = price(roomTypeId, night);
-    const { isClosed, minNights } = rulesOn(db, roomTypeId, night);
-    if (isClosed) quote.problem ??= `The night of ${sayNight(night)} is closed to new bookings.`;
-    if (nights < minNights) quote.problem ??= `A stay over ${sayNight(night)} must be at least ${minNights} nights.`;
+    if (!held.includes(night) && rulesOn(db, roomTypeId, night).isClosed) quote.problem ??= `The night of ${sayNight(night)} is closed to new bookings.`;
     quote.nights.push({ night, rateKobo: priceKobo, vatKobo: vatOn(db, priceKobo, night) });
   }
+  const added = quote.nights.map(({ night }) => night).filter((night) => !held.includes(night));
+  quote.problem ??= shortStayProblem(db, roomTypeId, added, nights);
   return quote;
 }

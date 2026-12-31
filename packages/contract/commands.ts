@@ -1,4 +1,5 @@
 import type { Command } from "./command.ts";
+import { addGuest, addGuestNote, mergeGuests, updateGuest } from "./guests/guests.ts";
 import { registerDevice, removeDevice } from "./it/devices.ts";
 import {
   blockScreen, createUser, markLeft, removeNewUser, resetPassword, setLevel, setRole, unlockUsername,
@@ -11,6 +12,9 @@ import {
 } from "./property/rates.ts";
 import { addRooms, addRoomType, changeRoomType, removeRoom, removeRoomType, setRoomTypePrice } from "./property/roomTypes.ts";
 import { setTax } from "./property/tax.ts";
+import {
+  assignRoom, cancelBooking, changeBooking, changeDates, createBooking, markNoShow, swapRooms,
+} from "./reservations/bookings.ts";
 import { setBookingPolicy, setExtras, setHotelDetails } from "./settings/hotel.ts";
 import { setHotelName } from "./settings/setHotelName.ts";
 import { createOwner, finish, setBusinessDate, setDepartments, setRooms } from "./setup/setup.ts";
@@ -26,4 +30,6 @@ export const commands: readonly Command[] = [
   addRoomType, changeRoomType, setRoomTypePrice, removeRoomType, addRooms, removeRoom,
   addRatePlan, changeRatePlan, setRatePlanPrice, removeRatePlan, setNightPrices, setNightRules,
   closeRoom, reopenRoom, setTax,
+  createBooking, changeBooking, changeDates, assignRoom, swapRooms, cancelBooking, markNoShow,
+  addGuest, updateGuest, addGuestNote, mergeGuests,
 ];
