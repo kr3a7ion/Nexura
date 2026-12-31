@@ -11,9 +11,10 @@ import express from "express";
 import { pino } from "pino";
 import { afterEach, beforeEach, test } from "vitest";
 import { createApp } from "../src/http/app.ts";
-import { AppError, errorHandler } from "../src/http/errors.ts";
+import { errorHandler } from "../src/http/errors.ts";
 import { requestId } from "../src/http/requestId.ts";
 import { requestLog } from "../src/http/requestLog.ts";
+import { AppError } from "../src/kernel/appError.ts";
 import { openDatabase, type Db } from "../src/kernel/db.ts";
 import { runMigrations } from "../src/kernel/migrate.ts";
 import { tempDir } from "./tempDir.ts";
@@ -40,7 +41,7 @@ beforeEach(async () => {
   const dir = tempDir();
   db = openDatabase(path.join(dir, "hotel.db"));
   runMigrations(db, { migrationsDir: path.join(dir, "none"), backupDir: dir, log: pino({ level: "silent" }) });
-  server = await listen(createApp({ db, log, version: "1.2.3" }));
+  server = await listen(createApp({ db, log, version: "1.2.3", api: express.Router() }));
 });
 
 afterEach(() => {

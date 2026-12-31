@@ -1,23 +1,7 @@
 import type { ErrorResponse } from "@hms/contract/errors";
 import type { ErrorRequestHandler, RequestHandler } from "express";
 import type { Logger } from "pino";
-
-type Status = 400 | 401 | 403 | 404 | 409 | 413 | 422 | 429 | 500 | 503;
-type Extra = Pick<ErrorResponse["error"], "field" | "details">;
-
-/** A refusal the caller should see. Throw it anywhere; inside a transaction it also undoes the writes. */
-export class AppError extends Error {
-  readonly status: Status;
-  readonly code: string;
-  readonly extra: Extra;
-
-  constructor(status: Status, code: string, message: string, extra: Extra = {}) {
-    super(message);
-    this.status = status;
-    this.code = code;
-    this.extra = extra;
-  }
-}
+import { AppError } from "../kernel/appError.ts";
 
 /** Express marks an address it cannot decode this way. No other error's status is trusted: it may be about something else. */
 const isBadAddress = (err: unknown) => err instanceof URIError && "status" in err && err.status === 400;

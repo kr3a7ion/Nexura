@@ -2,17 +2,30 @@ import { once } from "node:events";
 import fs from "node:fs";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
+import { Router } from "express";
 import type { Logger } from "pino";
 import packageJson from "../package.json" with { type: "json" };
 import type { Config } from "./config.ts";
 import { createApp } from "./http/app.ts";
-import { openDatabase } from "./kernel/db.ts";
+import { addCommandRoutes } from "./http/commands.ts";
+import { createLive } from "./http/live.ts";
+import { startWorker } from "./jobs/worker.ts";
+import { openDatabase, type Db } from "./kernel/db.ts";
 import { runMigrations } from "./kernel/migrate.ts";
+import { shipped, type Parts } from "./parts.ts";
+import { findBrokenLine } from "./runner/audit.ts";
+import { openEpoch } from "./runner/epoch.ts";
+import { matchHandlers } from "./runner/run.ts";
 
 const STOP_WAIT_MS = 5000;
 
-/** Opens the database and starts listening. Returns how to stop. */
-export async function startServer(config: Config, log: Logger): Promise<{ port: number; stop: () => Promise<void> }> {
+export interface RunningServer {
+  port: number;
+  stop(): Promise<void>;
+}
+
+/** Opens the database and starts listening. */
+export async function startServer(config: Config, log: Logger, parts: Parts = shipped): Promise<RunningServer> {
   fs.mkdirSync(config.dataDir, { recursive: true });
   const db = openDatabase(path.join(config.dataDir, "hotel.db"));
   try {
@@ -21,24 +34,47 @@ export async function startServer(config: Config, log: Logger): Promise<{ port: 
       backupDir: path.join(config.dataDir, "backups"),
       log,
     });
-
-    const server = createApp({ db, log, version: packageJson.version }).listen(config.port, config.host);
-    await once(server, "listening");
-
-    return {
-      port: (server.address() as AddressInfo).port,
-      async stop() {
-        // Requests under way may finish, but not for ever.
-        const closed = once(server, "close");
-        server.close();
-        const giveUp = setTimeout(() => server.closeAllConnections(), STOP_WAIT_MS);
-        await closed;
-        clearTimeout(giveUp);
-        db.close();
-      },
-    };
+    return await listen(db, config, log, parts);
   } catch (err) {
     db.close();
     throw err;
   }
+}
+
+async function listen(db: Db, config: Config, log: Logger, parts: Parts): Promise<RunningServer> {
+  const { access, topics, heartbeatMs, jobs } = parts;
+  const handlers = matchHandlers(parts.declared, parts.handlers);
+  // A changed audit log is a matter for the owner, and no reason to stop the hotel.
+  const brokenLine = findBrokenLine(db);
+  if (brokenLine !== null) log.error({ line: brokenLine }, "the audit log was changed from outside");
+
+  const epoch = openEpoch(db, path.join(config.dataDir, "last-saved.mark"), log);
+  const live = createLive({ db, log, epoch: epoch.id, access, topics, heartbeatMs });
+  const api = Router();
+  addCommandRoutes(api, handlers, access, { db, epoch, jobs, afterCommit });
+  api.get("/v1/live", live.route);
+
+  const server = createApp({ db, log, version: packageJson.version, api }).listen(config.port, config.host);
+  await once(server, "listening");
+  // Last, so that a second copy of the program, which finds the port taken, runs no jobs.
+  const worker = startWorker({ db, log, jobs });
+
+  function afterCommit(): void {
+    live.wake();
+    void worker.wake();
+  }
+
+  return {
+    port: (server.address() as AddressInfo).port,
+    async stop() {
+      // Requests under way may finish, but not for ever.
+      const closed = once(server, "close");
+      server.close();
+      live.stop();
+      const giveUp = setTimeout(() => server.closeAllConnections(), STOP_WAIT_MS);
+      await Promise.all([closed, worker.stop(STOP_WAIT_MS)]);
+      clearTimeout(giveUp);
+      db.close();
+    },
+  };
 }

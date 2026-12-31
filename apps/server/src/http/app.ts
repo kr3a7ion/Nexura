@@ -1,4 +1,4 @@
-import express, { type Express } from "express";
+import express, { type Express, type Router } from "express";
 import type { Logger } from "pino";
 import type { Db } from "../kernel/db.ts";
 import { readBody } from "./body.ts";
@@ -7,7 +7,15 @@ import { health } from "./health.ts";
 import { requestId } from "./requestId.ts";
 import { requestLog } from "./requestLog.ts";
 
-export function createApp({ db, log, version }: { db: Db; log: Logger; version: string }): Express {
+export interface AppOptions {
+  db: Db;
+  log: Logger;
+  version: string;
+  /** The commands and the live stream. */
+  api: Router;
+}
+
+export function createApp({ db, log, version, api }: AppOptions): Express {
   const app = express();
   app.disable("x-powered-by");
 
@@ -17,6 +25,7 @@ export function createApp({ db, log, version }: { db: Db; log: Logger; version: 
   app.use(readBody);
 
   app.get("/v1/health", health(db, version));
+  app.use(api);
 
   app.use(notFound);
   app.use(errorHandler(log));

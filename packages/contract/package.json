@@ -6,7 +6,12 @@
     "./brand": "./brand/brand.ts",
     "./money": "./money/money.ts",
     "./errors": "./errors.ts",
-    "./health": "./health.ts"
+    "./health": "./health.ts",
+    "./command": "./command.ts",
+    "./commands": "./commands.ts",
+    "./live": "./live.ts",
+    "./secret": "./secret.ts",
+    "./settings/setHotelName": "./settings/setHotelName.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"

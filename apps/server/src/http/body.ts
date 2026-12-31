@@ -1,5 +1,5 @@
 import express, { type RequestHandler } from "express";
-import { AppError } from "./errors.ts";
+import { AppError } from "../kernel/appError.ts";
 
 const readJson = express.json({ limit: "256kb" });
 
