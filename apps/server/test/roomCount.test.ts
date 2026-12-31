@@ -5,23 +5,29 @@ import { addNights, nightsBetween } from "../src/kernel/nights.ts";
 import { countNights } from "../src/kernel/roomCount.ts";
 import { dropNights, endStay, giveRoom } from "../src/kernel/roomNights.ts";
 import { addClosure } from "../src/modules/property/closures.ts";
-import { addBookings, addRooms, contextOf, hold, newDatabase, Refused, TODAY } from "./smallHotel.ts";
+import { releaseGroupRooms } from "../src/kernel/heldRooms.ts";
+import { addBookings, addRooms, contextOf, hold, holdGroup, newDatabase, Refused, TODAY } from "./smallHotel.ts";
 import { tempDir } from "./tempDir.ts";
 
 // ── The front end's rule, copied to measure against ───────────────────────────────────────────────
-// From the front end's repository, src/app/mock/hotel.ts, nightOf, at commit 95fa7b8. Left out: groups,
-// which come in Part 6b. Changed: a night is text, not a Date. Part 4c brings the front end into this
+// From the front end's repository, src/app/mock/hotel.ts, nightOf, and src/app/mock/groups.ts, heldOn, at commit
+// ca424f5. Changed: a night is text, not a Date. Part 4c brings the front end into this
 // repository, and this copy then goes.
 interface MockHotel {
   ROOMS: { id: string; type: string }[];
   closures: { room: string; from: string; until: string }[];
   bookings: { id: string; type: string; checkin: string; checkout: string }[];
+  GROUPS: { status: string; checkin: string; checkout: string; rooms: Record<string, number> }[];
 }
+const heldOn = (hotel: MockHotel, type: string, night: string) => hotel.GROUPS
+  .filter(g => g.status !== "Departed" && g.checkin <= night && g.checkout > night && (g.rooms[type] ?? 0) > 0)
+  .map(g => ({ rooms: g.rooms[type]! }));
 function nightOf(hotel: MockHotel, n: string, type: string) {
   const shut = hotel.closures.filter((c) => n >= c.from && n <= c.until).map((c) => c.room), rooms = hotel.ROOMS.filter((r) => r.type === type);
   const booked = hotel.bookings.filter((b) => b.type === type && b.checkin <= n && b.checkout > n).length;
   const toSell = rooms.filter((r) => !shut.includes(r.id)).length;
-  return { total: rooms.length, toSell, booked, free: Math.max(0, toSell - booked) };
+  const held = heldOn(hotel, type, n).reduce((a, g) => a + g.rooms, 0);
+  return { total: rooms.length, toSell, booked, held, free: Math.max(0, toSell - booked - held) };
 }
 // ──────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -36,6 +42,27 @@ function numbersFrom(seed: number): (below: number) => number {
 
 const DAYS = 14;
 
+/** A group, as this test keeps it: `guests` are those who took one of its rooms for the whole stay. */
+interface Party {
+  id: string;
+  type: string;
+  checkin: string;
+  checkout: string;
+  held: number;
+  isReleased: boolean;
+  guests: string[];
+}
+
+/**
+ * The front end counts all of a group's rooms as held, taken or not, and knows no release. So a guest counts as an
+ * ordinary booking there when the group holds nothing for them: they are one too many, or came after the release.
+ */
+function addToMock(hotel: MockHotel, { type, checkin, checkout, held, isReleased, guests }: Party): void {
+  const kept = isReleased ? 0 : held;
+  hotel.GROUPS.push({ status: "Tentative", checkin, checkout, rooms: { [type]: kept } });
+  for (const id of guests.slice(kept)) hotel.bookings.push({ id, type, checkin, checkout });
+}
+
 /** Fills a hotel by chance, through the functions the server uses, and writes down the same for the front end's rule. */
 function randomHotel(db: Db, seed: number): MockHotel {
   const below = numbersFrom(seed);
@@ -44,14 +71,16 @@ function randomHotel(db: Db, seed: number): MockHotel {
   const types = ["Standard", "Deluxe", "Suite"].slice(0, 1 + below(3));
   const rooms = types.map((type, i) => [type, Array.from({ length: 1 + below(5) }, (_, n) => `${i + 1}0${n + 1}`)] as const);
   addRooms(db, Object.fromEntries(rooms));
-  const hotel: MockHotel = { ROOMS: rooms.flatMap(([type, ids]) => ids.map((id) => ({ id, type }))), closures: [], bookings: [] };
+  const hotel: MockHotel = { ROOMS: rooms.flatMap(([type, ids]) => ids.map((id) => ({ id, type }))), closures: [], bookings: [], GROUPS: [] };
+  const parties: Party[] = [];
   const mayBeRefused = (run: () => void) => {
     try { run(); } catch (err) { if (!(err instanceof Refused)) throw err; }
   };
 
-  for (let step = 0; step < 20; step++) {
-    const action = below(10);
+  for (let step = 0; step < 26; step++) {
+    const action = below(15);
     const booking = pick(hotel.bookings);
+    const party = pick(parties);
     if (action < 6) {
       const room = below(2) ? pick(hotel.ROOMS) : null;
       const type = room?.type ?? pick(types), checkin = addNights(TODAY, below(DAYS - 1)), checkout = addNights(checkin, 1 + below(5));
@@ -67,13 +96,37 @@ function randomHotel(db: Db, seed: number): MockHotel {
     } else if (booking && action === 8) {
       const room = pick(hotel.ROOMS);
       mayBeRefused(() => { giveRoom(desk, booking.id, room.id); booking.type = room.type; });
-    } else if (booking) {
+    } else if (action === 9 && booking) {
       // Leaves on the working day, or cancels. The front end then takes it off its lists.
       if (booking.checkin === TODAY) endStay(desk, booking.id, TODAY);
       else dropNights(db, booking.id, TODAY);
       hotel.bookings.splice(hotel.bookings.indexOf(booking), 1);
+    } else if (action === 10 || action === 11) {
+      const type = pick(types), checkin = addNights(TODAY, below(DAYS - 1)), nights = 1 + below(4), held = 1 + below(3);
+      mayBeRefused(() => {
+        holdGroup(desk, `g${step}`, type, checkin, nights, held);
+        parties.push({ id: `g${step}`, type, checkin, checkout: addNights(checkin, nights), held, isReleased: false, guests: [] });
+      });
+    } else if (party && action < 14) {
+      // One of the group takes a room, or gives it back.
+      if (party.guests.length > 0 && below(4) === 0) dropNights(db, party.guests.splice(below(party.guests.length), 1)[0]!, TODAY);
+      else mayBeRefused(() => {
+        const nights = nightsBetween(party.checkin, party.checkout).map((night) => ({ night, rateKobo: 1, roomId: null }));
+        hold(desk, { bookingId: `b${step}`, groupId: party.id, roomTypeId: party.type, nights });
+        party.guests.push(`b${step}`);
+      });
+    } else if (party && action === 14) {
+      if (below(2)) party.isReleased = releaseGroupRooms(db, party.id, 1) || party.isReleased;
+      else if (!party.isReleased) {
+        const held = 1 + below(4);
+        mayBeRefused(() => {
+          holdGroup(desk, party.id, party.type, party.checkin, nightsBetween(party.checkin, party.checkout).length, held);
+          party.held = held;
+        });
+      }
     }
   }
+  for (const party of parties) addToMock(hotel, party);
   return hotel;
 }
 
@@ -82,24 +135,28 @@ test("in 500 random hotels the count is the front end's, or below zero where tha
   const began = performance.now();
   let compared = 0;
   let over = 0;
+  let withGroups = 0;
   for (let seed = 1; seed <= 500; seed++) {
     db.exec("BEGIN IMMEDIATE");
     const hotel = randomHotel(db, seed);
     for (const { night, roomTypeId, free, ...counts } of countNights(db, TODAY, DAYS + 8)) {
-      const { free: expected, ...others } = nightOf(hotel, night, roomTypeId);
+      const { free: expected, held, booked, ...others } = nightOf(hotel, night, roomTypeId);
       const where = `hotel ${seed}, ${roomTypeId} on ${night}`;
-      assert.deepEqual(counts, others, where);
+      assert.deepEqual({ total: counts.total, toSell: counts.toSell }, others, where);
+      // The server says which of a group's rooms are taken; the front end does not.
+      assert.equal(counts.booked + counts.held, booked + held, where);
+      if (held > 0) withGroups++;
       if (free < 0) over++;
       assert.equal(Math.max(0, free), expected, where);
-      assert.equal(free, counts.toSell - counts.booked, where);
+      assert.equal(free, counts.toSell - counts.booked - counts.held, where);
       compared++;
     }
     db.exec("ROLLBACK");
   }
-  console.log(`compared ${compared} counts, ${over} of them below zero, in ${Math.round(performance.now() - began)} ms`);
-  assert.ok(compared > 10_000 && over > 100, "there was enough to compare");
+  console.log(`compared ${compared} counts, ${over} of them below zero and ${withGroups} with a group, in ${Math.round(performance.now() - began)} ms`);
+  assert.ok(compared > 10_000 && over > 100 && withGroups > 1_000, "there was enough to compare");
   db.close();
-}, 30_000);
+}, 60_000);
 
 test("40 rooms over 365 nights are counted fast, also in a full hotel", () => {
   const db = newDatabase(tempDir());

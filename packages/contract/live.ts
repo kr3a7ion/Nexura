@@ -9,15 +9,15 @@ export const TOPICS: Readonly<Record<string, Audience>> = {
   roles: ["settings-roles", "user-management", "staff-directory"],
   devices: ["device-management"],
   rooms: "everyone",
-  rates: ["rate-management", "rate-calendar", "new-reservation", "walk-in", "check-in", "group-bookings", "reservation-grid", "room-types"],
-  // Bookings and closed rooms, so also the counts of free rooms. A screen loads counts again when the working day changes.
+  rates: ["rate-management", "rate-calendar", "new-reservation", "walk-in", "check-in", "group-bookings", "waitlist", "reservation-grid", "room-types"],
+  // Bookings, groups, the waiting list and closed rooms, so also the counts of free rooms. A screen loads counts again when the working day changes.
   nights: [
     ...BOOKING_SCREENS, "availability-board", "rate-calendar", "group-bookings", "waitlist",
     "dashboard-mgmt", "room-types", "rp-occupancy", "work-orders", "hk-board",
   ],
   guests: BOOKING_SCREENS,
   // Folios and payments.
-  bills: BOOKING_SCREENS,
+  bills: [...BOOKING_SCREENS, "group-bookings"],
 };
 
 /**

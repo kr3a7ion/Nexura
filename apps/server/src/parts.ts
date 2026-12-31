@@ -25,7 +25,10 @@ import { setTax } from "./modules/property/commands/tax.ts";
 import { propertyReaders } from "./modules/property/queries.ts";
 import { bookingHandlers } from "./modules/reservations/commands/bookings.ts";
 import { endingHandlers } from "./modules/reservations/commands/endings.ts";
+import { groupHandlers } from "./modules/reservations/commands/groups.ts";
 import { mergeGuests } from "./modules/reservations/commands/mergeGuests.ts";
+import { waitlistHandlers } from "./modules/reservations/commands/waitlist.ts";
+import { endHolds } from "./modules/reservations/endHolds.ts";
 import { reservationReaders } from "./modules/reservations/queries.ts";
 import { hotelHandlers } from "./modules/settings/commands/hotel.ts";
 import { setHotelName } from "./modules/settings/commands/setHotelName.ts";
@@ -68,13 +71,15 @@ export function createParts(passwords: Passwords = createPasswords(), wait: Wait
       setTax,
       ...bookingHandlers,
       ...endingHandlers,
+      ...groupHandlers,
+      ...waitlistHandlers,
       ...guestHandlers,
       mergeGuests,
     ],
     reads,
     readers: [...setupReaders, ...peopleReaders, ...deviceReaders, ...settingsReaders, ...propertyReaders, ...reservationReaders, ...guestReaders],
     topics: TOPICS,
-    jobs: { tidy, extendClosures },
+    jobs: { tidy, extendClosures, endHolds },
     heartbeatMs: 15_000,
   };
 }

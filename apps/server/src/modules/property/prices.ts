@@ -67,6 +67,12 @@ export function shortStayProblem(db: Db, roomTypeId: string, nights: readonly st
   return null;
 }
 
+/** Why these nights can't be sold as part of a stay of this length, or null. */
+export function saleProblem(db: Db, roomTypeId: string, nights: readonly string[], length: number): string | null {
+  const closed = nights.find((night) => rulesOn(db, roomTypeId, night).isClosed);
+  return closed ? `The night of ${sayNight(closed)} is closed to new bookings.` : shortStayProblem(db, roomTypeId, nights, length);
+}
+
 /**
  * The price and VAT of each night of a stay. Each night has the price and the tax of its own date.
  * `held` are nights the guest already has: a rule made later does not touch them.
@@ -81,14 +87,12 @@ export function quoteStay(
   if (!sold) return { nights: [], problem: "This rate plan is off, or does not cover that room type." };
 
   const price = createPriceList(db, ratePlanId);
-  const quote: Quote = { nights: [], problem: null };
-  for (let i = 0; i < nights; i++) {
-    const night = addNights(from, i);
-    const { priceKobo } = price(roomTypeId, night);
-    if (!held.includes(night) && rulesOn(db, roomTypeId, night).isClosed) quote.problem ??= `The night of ${sayNight(night)} is closed to new bookings.`;
-    quote.nights.push({ night, rateKobo: priceKobo, vatKobo: vatOn(db, priceKobo, night) });
-  }
-  const added = quote.nights.map(({ night }) => night).filter((night) => !held.includes(night));
-  quote.problem ??= shortStayProblem(db, roomTypeId, added, nights);
-  return quote;
+  const all = Array.from({ length: nights }, (_, i) => addNights(from, i));
+  return {
+    nights: all.map((night) => {
+      const { priceKobo } = price(roomTypeId, night);
+      return { night, rateKobo: priceKobo, vatKobo: vatOn(db, priceKobo, night) };
+    }),
+    problem: saleProblem(db, roomTypeId, all.filter((night) => !held.includes(night)), nights),
+  };
 }

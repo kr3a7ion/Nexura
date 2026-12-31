@@ -327,3 +327,17 @@ test("other departments are refused, and cannot read bookings or guests", async 
   assert.equal(await desk.refused("reservations.createBooking", await form()), "NOT_ALLOWED");
   for (const path of ["reservations/search?text=ngozi", "guests/guests"]) assert.equal((await desk.read(path)).status, 403, path);
 });
+
+test("a booking can't be moved to end before today, but a guest who is late may still stay less long", async () => {
+  const { server, desk, today, night, plan, reserve, show } = await openForGuests();
+  const { bookingId } = await reserve({ nights: 5 });
+  // Two days go by, and the guest has not come.
+  const { db } = server;
+  db.prepare("UPDATE hotel SET business_date = ?").run(night(2));
+  const cut = (nights: number, version = 1) =>
+    desk.send("reservations.changeDates", { bookingId, version, arrival: today, nights, ratePlanId: plan, totalKobo: VAT(3_500_000) * nights });
+  for (const nights of [1, 2]) assert.equal((await cut(nights)).body.error?.code, "IN_THE_PAST");
+  assert.equal((await show(bookingId)).nights, 5);
+  assert.equal((await cut(3)).status, 200);
+  assert.equal((await show(bookingId)).departure, night(3));
+});

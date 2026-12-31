@@ -1,5 +1,7 @@
 import type { Db } from "../kernel/db.ts";
+import { immediateTransaction } from "../kernel/tx.ts";
 import { addAuditLine } from "./audit.ts";
+import type { Epoch } from "./epoch.ts";
 
 /** One record a command changed. */
 export interface Change {
@@ -22,7 +24,8 @@ export interface Origin {
   command: string;
   personId: string | null;
   deviceId: string | null;
-  requestId: string;
+  /** Null for work the server does by itself. */
+  requestId: string | null;
 }
 
 const toJson = (value: object | null) => (value === null ? null : JSON.stringify(value));
@@ -43,3 +46,16 @@ export function saveChanges(db: Db, origin: Origin, changes: readonly Change[]):
   // Every command leaves a line, also one that changed nothing.
   if (changes.length === 0) addAuditLine(db, { ...origin, record: null, recordId: null, before: null, after: null });
 }
+
+/** Keeps the changes a job makes, as a command's are kept. `afterCommit` wakes the live stream. */
+export const saveJobs = (db: Db, epoch: Epoch, afterCommit: () => void) =>
+  (kind: string, at: number, work: (changed: (change: Change) => void) => void): void => {
+    const changes: Change[] = [];
+    immediateTransaction(db, () => {
+      work((change) => { changes.push(change); });
+      if (changes.length > 0) saveChanges(db, { at, epoch: epoch.id, command: `job.${kind}`, personId: null, deviceId: null, requestId: null }, changes);
+    });
+    if (changes.length === 0) return;
+    epoch.mark();
+    afterCommit();
+  };

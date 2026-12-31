@@ -25,7 +25,7 @@ beforeEach(async () => {
   now = 1_000_000;
 });
 
-const work = (jobs: JobHandlers) => startWorker({ db, log, jobs, now: () => now });
+const work = (jobs: JobHandlers) => startWorker({ db, log, jobs, save: () => {}, now: () => now });
 
 test("a job runs once, with its data", async () => {
   const seen: unknown[] = [];
@@ -161,7 +161,7 @@ test("tidying removes events after 48 hours and saved answers after 7 days", asy
   event.run("new", now - 47 * hour);
   key.run("old", now - 169 * hour);
   key.run("new", now - 167 * hour);
-  await tidy.run({}, { db, now });
+  await tidy.run({}, { save: () => {}, db, now });
   assert.deepEqual(db.prepare("SELECT record_id FROM events").pluck().all(), ["new"]);
   assert.deepEqual(db.prepare("SELECT key FROM idempotency_keys").pluck().all(), ["new"]);
   db.close();

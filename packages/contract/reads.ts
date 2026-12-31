@@ -6,7 +6,9 @@ import { quote, rateCalendar, ratePlans } from "./property/rates.ts";
 import { rooms, roomTypes } from "./property/roomTypes.ts";
 import { taxes } from "./property/tax.ts";
 import type { Read } from "./read.ts";
+import { group, groupQuote, groups, holds } from "./reservations/groups.ts";
 import { booking, bookings, endQuote, search, toAssign } from "./reservations/reads.ts";
+import { waitlist } from "./reservations/waitlist.ts";
 import { hotel } from "./settings/hotel.ts";
 import { start } from "./setup/setup.ts";
 
@@ -14,5 +16,5 @@ import { start } from "./setup/setup.ts";
 export const reads: readonly Read[] = [
   start, me, staff, roles, devices, hotel,
   roomTypes, rooms, ratePlans, rateCalendar, quote, availability, closures, taxes,
-  bookings, booking, search, toAssign, endQuote, guests, guest,
+  bookings, booking, search, toAssign, endQuote, groups, group, groupQuote, holds, waitlist, guests, guest,
 ];

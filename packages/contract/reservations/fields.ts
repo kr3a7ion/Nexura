@@ -8,7 +8,7 @@ export const BOOKING_SCREENS = [
 ];
 
 export const BOOKING_STATUSES = ["confirmed", "in house", "departed", "cancelled", "no show"] as const;
-export const SOURCES = ["Phone", "Walk-in", "Email", "Online", "OTA", "Corporate", "Direct"] as const;
+export const SOURCES = ["Phone", "Walk-in", "Email", "Online", "OTA", "Corporate", "Direct", "Referral"] as const;
 
 /**
  * Which room, from which night on: each one until the next. More than one means that the guest moves,

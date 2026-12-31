@@ -29,7 +29,9 @@
     "./property/tax": "./property/tax.ts",
     "./reservations/bookings": "./reservations/bookings.ts",
     "./reservations/fields": "./reservations/fields.ts",
+    "./reservations/groups": "./reservations/groups.ts",
     "./reservations/reads": "./reservations/reads.ts",
+    "./reservations/waitlist": "./reservations/waitlist.ts",
     "./settings/hotel": "./settings/hotel.ts",
     "./settings/setHotelName": "./settings/setHotelName.ts",
     "./setup/setup": "./setup/setup.ts"

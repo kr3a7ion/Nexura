@@ -14,15 +14,16 @@ export interface Part extends FreeRoom {
 
 const inList = (values: readonly string[]) => values.map(() => "?").join(", ");
 
-/** The rooms of a type that nobody holds and nothing closes, for each night. Lowest floor and number first. */
+/** The rooms of a type that nobody holds, nothing closes and nobody is offered, for each night. Lowest floor and number first. */
 function freeByNight(db: Db, roomTypeId: string, nights: readonly string[]): Map<string, FreeRoom[]> {
   const rooms = db.prepare(`
     SELECT id AS roomId, number FROM rooms WHERE room_type_id = ? AND removed_at IS NULL ORDER BY floor, length(number), number`)
     .all(roomTypeId) as FreeRoom[];
   const taken = new Set(db.prepare(`
     SELECT night || room_id FROM room_nights WHERE occupies = 1 AND room_id IS NOT NULL AND night IN (${inList(nights)})
-    UNION SELECT night || room_id FROM closed_nights WHERE night IN (${inList(nights)})`)
-    .pluck().all(...nights, ...nights) as string[]);
+    UNION SELECT night || room_id FROM closed_nights WHERE night IN (${inList(nights)})
+    UNION SELECT night || room_id FROM offered_nights WHERE night IN (${inList(nights)})`)
+    .pluck().all(...nights, ...nights, ...nights) as string[]);
   return new Map(nights.map((night) => [night, rooms.filter(({ roomId }) => !taken.has(night + roomId))]));
 }
 

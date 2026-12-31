@@ -48,6 +48,9 @@ const removeRoomType = handle(contract.removeRoomType, ({ roomTypeId }, context)
   if (db.prepare("SELECT 1 FROM room_nights WHERE room_type_id = ? AND occupies = 1 AND night >= ?").get(roomTypeId, workingDay(db, now))) {
     throw refuse("IN_USE", `${name} still has bookings. Move them first.`);
   }
+  if (db.prepare("SELECT 1 FROM waitlist WHERE room_type_id = ?").get(roomTypeId)) {
+    throw refuse("IN_USE", `Guests are still waiting for ${name}. Change the waiting list first.`);
+  }
   removeType(context, roomTypeId);
   return {};
 });
@@ -68,13 +71,16 @@ const removeRoom = handle(contract.removeRoom, ({ roomId }, context) => {
   const today = workingDay(db, now);
   const booked = db.prepare("SELECT min(night) FROM room_nights WHERE room_id = ? AND occupies = 1 AND night >= ?").pluck().get(roomId, today) as string | null;
   if (booked) throw refuse("IN_USE", `Room ${number} is booked on ${sayNight(booked)}. Move that guest to another room first.`);
+  if (db.prepare("SELECT 1 FROM offered_nights WHERE room_id = ?").get(roomId)) {
+    throw refuse("IN_USE", `Room ${number} is offered to a guest on the waiting list. End that offer first.`);
+  }
   if (db.prepare("SELECT 1 FROM room_closures WHERE room_id = ? AND reopened_at IS NULL").get(roomId)) {
     throw refuse("IN_USE", `Room ${number} is closed. Finish that work first.`);
   }
   takeRoomOff(context, roomId);
-  // Bookings with no room yet count too: one of them may need this room.
+  // Bookings with no room yet and groups count too: one of them may need this room.
   const short = countNights(db, today, NIGHTS_AHEAD).find((count) => count.roomTypeId === roomTypeId && count.free < 0);
-  if (short) throw refuse("IN_USE", `Room ${number} is needed on ${sayNight(short.night)} for a booking that has no room yet.`);
+  if (short) throw refuse("IN_USE", `Room ${number} is needed on ${sayNight(short.night)} for a group, or a booking that has no room yet.`);
   return {};
 });
 

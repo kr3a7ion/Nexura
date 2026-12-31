@@ -27,5 +27,12 @@ export function workingDay(db: Db, now: number): string {
   return later(hour < DAY_STARTS_AT ? addNights(date, -1) : date, businessDate(db));
 }
 
+/** The moment a working day is over. */
+export const dayEnd = (day: string): number => timeOn(addNights(day, 1), `0${DAY_STARTS_AT}:00`);
+
+/** The same context, with the working day in it. */
+export const withToday = <C extends { db: Db; now: number }>(context: C): C & { today: string } =>
+  Object.assign(context, { today: workingDay(context.db, context.now) });
+
 /** The day a departure is measured against. Unlike the working day, it changes at midnight. */
 export const checkOutDay = (db: Db, now: number): string => later(calendarDay(now), businessDate(db));

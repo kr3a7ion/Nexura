@@ -1,90 +1,17 @@
-import crypto from "node:crypto";
-import { addKobo, formatNaira, type Kobo } from "@hms/contract/money";
 import * as contract from "@hms/contract/reservations/bookings";
-import type { Rooms } from "@hms/contract/reservations/fields";
-import type { AppError, Extra } from "../../../kernel/appError.ts";
 import { workingDay } from "../../../kernel/businessDate.ts";
-import type { Db } from "../../../kernel/db.ts";
 import { addNights, nightsBetween, sayNight } from "../../../kernel/nights.ts";
-import { nextNumber } from "../../../kernel/numbers.ts";
 import { dropNights, giveRoom, holdNights, swapRooms as swapNights } from "../../../kernel/roomNights.ts";
 import { handle } from "../../../runner/handler.ts";
-import { openFolio, takePayment } from "../../finance/public.ts";
-import { recordGuest } from "../../guests/public.ts";
-import { findType, quoteStay, shortStayProblem } from "../../property/public.ts";
-import { readHotel } from "../../settings/public.ts";
-import { changeBooking as change, extrasOf, getCurrentBooking, moneyOf, reportBooking, type Booking } from "../bookings.ts";
+import { quoteStay, shortStayProblem } from "../../property/public.ts";
+import { changeBooking as change, getCurrentBooking, moneyOf, type Booking } from "../bookings.ts";
 import { lateRateAfterMove } from "../endings.ts";
-
-type Refusing<Code extends string> = { db: Db; refuse(code: Code, message: string, extra?: Extra): AppError };
-
-function mustFitIn({ db, refuse }: Refusing<"TOO_MANY_GUESTS">, roomTypeId: string, { adults, children }: { adults: number; children: number }): void {
-  const type = findType(db, roomTypeId);
-  if (type && adults + children > type.maxGuests) {
-    throw refuse("TOO_MANY_GUESTS", `A ${type.name} room takes up to ${type.maxGuests} guests. Choose a bigger room, or make a second booking.`, { field: "adults" });
-  }
-}
-
-function mustCost({ refuse }: Pick<Refusing<"PRICE_CHANGED">, "refuse">, totalKobo: Kobo, told: Kobo): void {
-  if (totalKobo === told) return;
-  throw refuse("PRICE_CHANGED", `The stay now costs ${formatNaira(totalKobo)}. Tell the guest first.`, { details: { totalKobo } });
-}
-
-/** Says which room a night is in, from a list the desk sent. Each room must be of the type booked. */
-function roomFinder({ db, refuse }: Refusing<"NO_SUCH_ROOM" | "WRONG_ROOM_TYPE" | "ROOM_FOR_EACH_NIGHT">, rooms: Rooms, roomTypeId: string) {
-  for (const { roomId } of rooms) {
-    const room = db.prepare("SELECT number, room_type_id AS typeId FROM rooms WHERE id = ? AND removed_at IS NULL").get(roomId) as
-      { number: string; typeId: string } | undefined;
-    if (!room) throw refuse("NO_SUCH_ROOM", "There is no such room.");
-    if (room.typeId !== roomTypeId) throw refuse("WRONG_ROOM_TYPE", `Room ${room.number} is not of the type that was booked.`);
-  }
-  return (night: string): string => {
-    const room = rooms.findLast(({ from }) => from <= night);
-    if (!room) throw refuse("ROOM_FOR_EACH_NIGHT", `Choose a room for ${sayNight(night)} too.`);
-    return room.roomId;
-  };
-}
+import { quoteInGroup } from "../groups.ts";
+import { mustCost, mustFitIn, placeBooking, roomFinder } from "../newBooking.ts";
 
 const createBooking = handle(contract.createBooking, (input, context) => {
-  const { db, now, person, refuse } = context;
-  const { roomTypeId, ratePlanId, arrival, rooms, adults, children, source, eta, requests, deposit } = input;
-  const hotel = readHotel(db);
-  if (hotel.setUpAt === null) throw refuse("NOT_SET_UP", "Finish setting up the hotel first.");
-  mustFitIn(context, roomTypeId, input);
-  const quote = quoteStay(db, { ratePlanId, roomTypeId, from: arrival, nights: input.nights });
-  if (quote.problem) throw refuse("NOT_FOR_SALE", quote.problem);
-  const extras = input.extras.map((name) => {
-    const extra = hotel.extras.find((each) => each.name === name);
-    if (!extra) throw refuse("NO_SUCH_EXTRA", `${name} is no longer on the list of extras.`, { field: "extras" });
-    return extra;
-  });
-  const roomOn = roomFinder(context, rooms, roomTypeId);
-
-  const guestId = recordGuest(context, input.guestId, input.guest, input.isVip);
-  const id = crypto.randomUUIDv7();
-  const n = nextNumber(db, "booking");
-  const departure = addNights(arrival, input.nights);
-  db.prepare(`
-    INSERT INTO bookings (id, number, guest_id, status, room_type_id, rate_plan_id, arrival, departure, adults, children, source, eta, requests,
-                          created_at, created_by, updated_at)
-    VALUES (@id, @number, @guestId, 'confirmed', @roomTypeId, @ratePlanId, @arrival, @departure, @adults, @children, @source, @eta, @requests,
-            @now, @by, @now)`)
-    .run({ id, number: `BK-${n}`, guestId, roomTypeId, ratePlanId, arrival, departure, adults, children, source, eta, requests, now, by: person.personId });
-  holdNights({ db, today: workingDay(db, now), refuse }, {
-    bookingId: id, roomTypeId,
-    nights: quote.nights.map(({ night, rateKobo }) => ({ night, rateKobo, roomId: rooms.length > 0 ? roomOn(night) : null })),
-  });
-  const addExtra = db.prepare("INSERT INTO booking_extras (booking_id, position, name, price_kobo, per) VALUES (?, ?, ?, ?, ?)");
-  extras.forEach(({ name, priceKobo, per }, i) => addExtra.run(id, i, name, priceKobo, per));
-
-  const folioId = openFolio(context, id, `FO-${n}`);
-  const { totalKobo } = moneyOf(db, reportBooking(context, id, null));
-  mustCost(context, totalKobo, input.totalKobo);
-  if (deposit) {
-    if (deposit.amountKobo > totalKobo) throw refuse("DEPOSIT_TOO_HIGH", `Enter up to ${formatNaira(totalKobo)}, the whole stay.`, { field: "deposit.amountKobo" });
-    takePayment(context, folioId, deposit);
-  }
-  return { bookingId: id, number: `BK-${n}`, guestId };
+  const { ratePlanId, roomTypeId, arrival, nights } = input;
+  return placeBooking(context, input, quoteStay(context.db, { ratePlanId, roomTypeId, from: arrival, nights }), null);
 });
 
 const changeBooking = handle(contract.changeBooking, (input, context) => {
@@ -100,8 +27,11 @@ const changeDates = handle(contract.changeDates, (input, context) => {
   const { db, now, refuse } = context;
   const { bookingId, arrival, ratePlanId, rooms } = input;
   const booking = getCurrentBooking(context, input);
-  const { roomTypeId, nights: held } = booking;
+  const { roomTypeId, groupId, nights: held } = booking;
   const departure = addNights(arrival, input.nights);
+  const today = workingDay(db, now);
+  // A guest who is late may still stay less long, so an arrival that has passed is no reason to refuse.
+  if (departure <= today) throw refuse("IN_THE_PAST", `The guest can't leave before ${sayNight(addNights(today, 1))}. Cancel the booking, or mark a no-show.`);
   const isHeld = (night: string) => held.some((each) => each.night === night);
   const wanted = nightsBetween(arrival, departure);
   const added = wanted.filter((night) => !isHeld(night));
@@ -116,7 +46,9 @@ const changeDates = handle(contract.changeDates, (input, context) => {
       .run(arrival, departure, lateRateAfterMove(db, booking, now), bookingId);
     if (added.length === 0) return;
 
-    const quote = quoteStay(db, { ratePlanId, roomTypeId, from: arrival, nights: input.nights }, held.map(({ night }) => night));
+    const stay = { ratePlanId, roomTypeId, from: arrival, nights: input.nights };
+    const heldNights = held.map(({ night }) => night);
+    const quote = groupId === null ? quoteStay(db, stay, heldNights) : quoteInGroup(db, groupId, stay, heldNights);
     if (quote.problem) throw refuse("NOT_FOR_SALE", quote.problem);
     const [first, last] = [held[0]!, held.at(-1)!];
     if (rooms.length > 0 && first.roomId === null && added.length < input.nights) {
@@ -124,7 +56,7 @@ const changeDates = handle(contract.changeDates, (input, context) => {
     }
     const roomOn = roomFinder(context, rooms, roomTypeId);
     const beside = (night: string) => (night < first.night ? first.roomId : last.roomId);
-    holdNights({ db, today: workingDay(db, now), refuse }, {
+    holdNights({ db, today, refuse }, {
       bookingId, roomTypeId,
       nights: quote.nights.filter(({ night }) => !isHeld(night))
         .map(({ night, rateKobo }) => ({ night, rateKobo, roomId: rooms.length > 0 ? roomOn(night) : beside(night) })),

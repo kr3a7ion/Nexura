@@ -72,7 +72,7 @@ export const setNightRules = command({
 });
 
 const RATE_SCREENS = [
-  "rate-management", "rate-calendar", "new-reservation", "walk-in", "check-in", "group-bookings", "reservation-grid", "room-types",
+  "rate-management", "rate-calendar", "new-reservation", "walk-in", "check-in", "group-bookings", "waitlist", "reservation-grid", "room-types",
 ];
 
 export const ratePlans = read({

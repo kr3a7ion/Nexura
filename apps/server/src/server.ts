@@ -16,6 +16,7 @@ import { openDatabase, type Db } from "./kernel/db.ts";
 import { runMigrations } from "./kernel/migrate.ts";
 import { createParts, type Parts } from "./parts.ts";
 import { findBrokenLine } from "./runner/audit.ts";
+import { saveJobs } from "./runner/changes.ts";
 import { openEpoch } from "./runner/epoch.ts";
 import { matchReaders } from "./runner/reader.ts";
 import { matchHandlers } from "./runner/run.ts";
@@ -67,7 +68,7 @@ async function listen(db: Db, config: Config, log: Logger, parts: Parts): Promis
   const { port } = server.address() as AddressInfo;
   for (const name of ["127.0.0.1", "localhost"]) origins.add(new URL(`http://${name}:${port}`).origin);
   // Last, so that a second copy of the program, which finds the port taken, runs no jobs.
-  const worker = startWorker({ db, log, jobs });
+  const worker = startWorker({ db, log, jobs, save: saveJobs(db, epoch, live.wake) });
 
   function afterCommit(): void {
     live.wake();

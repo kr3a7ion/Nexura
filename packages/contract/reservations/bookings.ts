@@ -33,39 +33,46 @@ const PLACING = {
   ROOM_FOR_EACH_NIGHT: 422,
 } as const;
 
+export const NewBooking = PartyDetails.extend({
+  /** The profile the desk picked. Null: found by name with phone or email, or made. */
+  guestId: Id.nullable().default(null),
+  guest: GuestContact,
+  isVip: z.boolean().default(false),
+  roomTypeId: Id,
+  ratePlanId: Id,
+  arrival: Night,
+  nights: Nights,
+  /** Empty: the room is given later. */
+  rooms: Rooms.default([]),
+  /** Names from the hotel's list of extras. */
+  extras: z.array(z.string()).max(50).default([]),
+  /** What the guest was told the whole stay costs, with tax. */
+  totalKobo: Kobo,
+  deposit: PaymentIn.nullable().default(null),
+});
+
+export const Booked = z.object({ bookingId: z.string(), number: z.string(), guestId: z.string() });
+
+/** Why no booking is made, whichever screen asks for it. */
+export const NEW_BOOKING_REFUSALS = {
+  ...PLACING,
+  NOT_SET_UP: 409,
+  NO_SUCH_GUEST: 404,
+  /** The name typed is not the one on the profile the desk picked. */
+  OTHER_NAME: 409,
+  NO_SUCH_EXTRA: 404,
+  TOO_MANY_GUESTS: 422,
+  PRICE_CHANGED: 409,
+  DEPOSIT_TOO_HIGH: 422,
+} as const;
+
 /** The price of each night is fixed now, and later price changes do not touch it. The tax is the one in force on each night. */
 export const createBooking = command({
   name: "reservations.createBooking",
   screens: ["new-reservation"],
-  input: PartyDetails.extend({
-    /** The profile the desk picked. Null: found by name with phone or email, or made. */
-    guestId: Id.nullable().default(null),
-    guest: GuestContact,
-    isVip: z.boolean().default(false),
-    roomTypeId: Id,
-    ratePlanId: Id,
-    arrival: Night,
-    nights: Nights,
-    /** Empty: the room is given later. */
-    rooms: Rooms.default([]),
-    /** Names from the hotel's list of extras. */
-    extras: z.array(z.string()).max(50).default([]),
-    /** What the guest was told the whole stay costs, with tax. */
-    totalKobo: Kobo,
-    deposit: PaymentIn.nullable().default(null),
-  }),
-  result: z.object({ bookingId: z.string(), number: z.string(), guestId: z.string() }),
-  refusals: {
-    ...PLACING,
-    NOT_SET_UP: 409,
-    NO_SUCH_GUEST: 404,
-    /** The name typed is not the one on the profile the desk picked. */
-    OTHER_NAME: 409,
-    NO_SUCH_EXTRA: 404,
-    TOO_MANY_GUESTS: 422,
-    PRICE_CHANGED: 409,
-    DEPOSIT_TOO_HIGH: 422,
-  },
+  input: NewBooking,
+  result: Booked,
+  refusals: NEW_BOOKING_REFUSALS,
 });
 
 /** Who comes, when they expect to, and what they asked for. */
@@ -85,7 +92,7 @@ export const changeDates = command({
     bookingId: Id, version,
     arrival: Night,
     nights: Nights,
-    /** What the added nights are sold on. */
+    /** What the added nights are sold on. A group's guest pays the group's price where the group still holds a room. */
     ratePlanId: Id,
     /** For the added nights. Empty: the room of the night beside them, or none if the booking has none. */
     rooms: Rooms.default([]),

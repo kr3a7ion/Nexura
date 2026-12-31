@@ -45,7 +45,7 @@ test("a room stays while it is booked, closed, or needed by a booking with no ro
   book("A", standard, 300, 1, roomIds["101"]);
   assert.match(await why("101"), /^Room 101 is booked on .+ Move that guest to another room first\.$/);
   book("B", standard, 300, 1);
-  assert.match(await why("102"), /^Room 102 is needed on .+ for a booking that has no room yet\.$/);
+  assert.match(await why("102"), /^Room 102 is needed on .+ for a group, or a booking that has no room yet\.$/);
   await owner.do("property.closeRoom", { roomId: roomIds["201"], from: night(3), until: night(3), reason: "Painting" });
   assert.match(await why("201"), /is closed/);
 

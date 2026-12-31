@@ -9,11 +9,11 @@ import { addNights, nightsBetween, sayNight, sayNights } from "./nights.ts";
 import { countNights } from "./roomCount.ts";
 import { immediateTransaction } from "./tx.ts";
 
-export interface RoomContext {
+export interface RoomContext<Code extends string = keyof typeof ROOM_REFUSALS> {
   db: Db;
   /** The working day (section 4.4). */
   today: string;
-  refuse(code: keyof typeof ROOM_REFUSALS, message: string, extra?: Extra): AppError;
+  refuse(code: Code, message: string, extra?: Extra): AppError;
 }
 
 interface Row {
@@ -27,24 +27,31 @@ const isOverBy = (free: number) => Math.max(0, -free);
 /**
  * Runs `write`, and undoes it if a room type is then more overbooked on some night than it was before.
  * Looking afterwards covers every way to take a room, and a swap may still use the rooms it gives back.
+ * `wanted` is how many rooms of a type were asked for, to say how many of them there are.
  */
-function withoutOverbooking({ db, refuse }: RoomContext, nights: readonly string[], write: () => void): void {
+export function withoutOverbooking(
+  { db, refuse }: RoomContext<"NO_ROOM_LEFT">, nights: readonly string[], write: () => void, wanted: (roomTypeId: string) => number = () => 1,
+): void {
   const from = nights[0]!;
   const span = nightsBetween(from, addNights(nights.at(-1)!, 1)).length;
   immediateTransaction(db, () => {
     const before = countNights(db, from, span);
     write();
-    const over = countNights(db, from, span).filter(({ free }, i) => isOverBy(free) > isOverBy(before[i]!.free));
+    const over = countNights(db, from, span)
+      .map(({ night, roomTypeId, free }, i) => ({ night, roomTypeId, missing: isOverBy(free) - isOverBy(before[i]!.free) }))
+      .filter(({ missing }) => missing > 0);
     if (over.length === 0) return;
     const { roomTypeId } = over[0]!;
-    const full = over.filter((each) => each.roomTypeId === roomTypeId).map(({ night }) => night);
+    const short = over.filter((each) => each.roomTypeId === roomTypeId);
+    const full = short.map(({ night }) => night);
+    const left = wanted(roomTypeId) - Math.max(...short.map(({ missing }) => missing));
     const name = db.prepare("SELECT name FROM room_types WHERE id = ?").pluck().get(roomTypeId) as string;
-    throw refuse("NO_ROOM_LEFT", `No ${name} rooms are free on ${sayNights(full)}.`, { details: { roomTypeId, nights: full } });
+    throw refuse("NO_ROOM_LEFT", `${left > 0 ? `Only ${left}` : "No"} ${name} rooms are free on ${sayNights(full)}.`, { details: { roomTypeId, nights: full } });
   });
 }
 
-/** Refuses a room that is closed or held on one of these nights, unless this booking holds it. Returns its type. */
-function mustBeFree({ db, refuse }: RoomContext, roomId: string, nights: readonly string[], bookingId: string): string {
+/** Refuses a room that is closed, held or offered on one of these nights, unless this booking holds it. Returns its type. */
+export function mustBeFree({ db, refuse }: RoomContext, roomId: string, nights: readonly string[], bookingId: string): string {
   const room = db.prepare("SELECT number, room_type_id AS roomTypeId FROM rooms WHERE id = ? AND removed_at IS NULL").get(roomId) as
     { number: string; roomTypeId: string } | undefined;
   if (!room) throw refuse("NO_SUCH_ROOM", "There is no such room.");
@@ -55,8 +62,9 @@ function mustBeFree({ db, refuse }: RoomContext, roomId: string, nights: readonl
   const closed = (db.prepare("SELECT DISTINCT night FROM closed_nights WHERE room_id = ? AND night BETWEEN ? AND ? ORDER BY night")
     .pluck().all(roomId, ...span) as string[]).filter(isOurs);
   const held = (db.prepare(`
-    SELECT night FROM room_nights WHERE room_id = ? AND occupies = 1 AND booking_id <> ? AND night BETWEEN ? AND ? ORDER BY night`)
-    .pluck().all(roomId, bookingId, ...span) as string[]).filter(isOurs);
+    SELECT night FROM room_nights WHERE room_id = ? AND occupies = 1 AND booking_id <> ? AND night BETWEEN ? AND ?
+    UNION SELECT night FROM offered_nights WHERE room_id = ? AND night BETWEEN ? AND ? ORDER BY night`)
+    .pluck().all(roomId, bookingId, ...span, roomId, ...span) as string[]).filter(isOurs);
   if (closed.length > 0 || held.length > 0) {
     const [code, what, on] = closed.length > 0 ? ["ROOM_CLOSED", "closed", closed] as const : ["ROOM_TAKEN", "taken", held] as const;
     throw refuse(code, `Room ${number} is ${what} on ${sayNights(on)}. Choose another room.`, {
@@ -64,6 +72,17 @@ function mustBeFree({ db, refuse }: RoomContext, roomId: string, nights: readonl
     });
   }
   return roomTypeId;
+}
+
+/** Refuses nights that have passed or are too far ahead, and a room type the hotel does not have. */
+export function mustBeOnSale(
+  { db, today, refuse }: RoomContext<"IN_THE_PAST" | "TOO_FAR_AHEAD" | "NO_SUCH_ROOM_TYPE">, roomTypeId: string, first: string, last: string,
+): void {
+  if (first < today) throw refuse("IN_THE_PAST", `The first night can't be before ${sayNight(today)}.`);
+  if (last >= addNights(today, NIGHTS_AHEAD)) throw refuse("TOO_FAR_AHEAD", `The hotel takes bookings for the next ${NIGHTS_AHEAD} nights.`);
+  if (!db.prepare("SELECT 1 FROM room_types WHERE id = ? AND removed_at IS NULL").get(roomTypeId)) {
+    throw refuse("NO_SUCH_ROOM_TYPE", "There is no such room type.");
+  }
 }
 
 export interface NightToHold {
@@ -78,18 +97,11 @@ export interface NightToHold {
  * agreed to. A dropped night of this booking comes back at the new rate.
  */
 export function holdNights(context: RoomContext, booking: { bookingId: string; roomTypeId: string; nights: readonly NightToHold[] }): void {
-  const { db, today, refuse } = context;
+  const { db } = context;
   const { bookingId, roomTypeId } = booking;
   const nights = booking.nights.toSorted((a, b) => (a.night < b.night ? -1 : 1));
   if (nights.length === 0) throw new Error("A booking needs a night.");
-  if (nights[0]!.night < today) throw refuse("IN_THE_PAST", `The first night can't be before ${sayNight(today)}.`);
-  if (nights.at(-1)!.night >= addNights(today, NIGHTS_AHEAD)) {
-    throw refuse("TOO_FAR_AHEAD", `The hotel takes bookings for the next ${NIGHTS_AHEAD} nights.`);
-  }
-
-  if (!db.prepare("SELECT 1 FROM room_types WHERE id = ? AND removed_at IS NULL").get(roomTypeId)) {
-    throw refuse("NO_SUCH_ROOM_TYPE", "There is no such room type.");
-  }
+  mustBeOnSale(context, roomTypeId, nights[0]!.night, nights.at(-1)!.night);
 
   withoutOverbooking(context, nights.map(({ night }) => night), () => {
     const held = db.prepare("SELECT night, room_id AS roomId FROM room_nights WHERE booking_id = ? AND occupies = 1 ORDER BY night")

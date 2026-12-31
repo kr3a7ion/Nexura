@@ -49,7 +49,7 @@ test("each day a job closes one more night for a room that waits to be fixed, al
   addClosure(db, { roomId: "102", from: TODAY, until: addNights(TODAY, 2), reason: "Paint" }, by);
   const finished = addClosure(db, { roomId: "103", from: TODAY, until: null, reason: "Fixed" }, by);
   db.prepare("UPDATE room_closures SET reopened_at = 1 WHERE id = ?").run(finished);
-  const run = (day: number) => extendClosures.run({}, { db, now: morning(day) });
+  const run = (day: number) => extendClosures.run({}, { save: () => {}, db, now: morning(day) });
 
   assert.equal(closed("101"), last(0));
   await run(0);
@@ -70,7 +70,7 @@ test("the job runs an hour ahead, so a room is not on sale in the first hour of 
   const db = newDatabase(tempDir());
   addRooms(db, { Standard: ["101"] });
   addClosure(db, { roomId: "101", from: TODAY, until: TODAY, reason: "Paint" }, { personId: "test", now: 0, today: TODAY });
-  const at = (time: string) => extendClosures.run({}, { db, now: Date.parse(`${addNights(TODAY, 1)}T${time}Z`) });
+  const at = (time: string) => extendClosures.run({}, { save: () => {}, db, now: Date.parse(`${addNights(TODAY, 1)}T${time}Z`) });
   const tomorrow = () => countNights(db, addNights(TODAY, 1), 1)[0]!.toSell;
   await at("03:59");
   assert.equal(tomorrow(), 1);
