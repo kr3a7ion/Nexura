@@ -19,6 +19,11 @@
     "./people/accounts": "./people/accounts.ts",
     "./people/roles": "./people/roles.ts",
     "./people/reads": "./people/reads.ts",
+    "./property/closures": "./property/closures.ts",
+    "./property/fields": "./property/fields.ts",
+    "./property/rates": "./property/rates.ts",
+    "./property/roomTypes": "./property/roomTypes.ts",
+    "./property/tax": "./property/tax.ts",
     "./settings/hotel": "./settings/hotel.ts",
     "./settings/setHotelName": "./settings/setHotelName.ts",
     "./setup/setup": "./setup/setup.ts"

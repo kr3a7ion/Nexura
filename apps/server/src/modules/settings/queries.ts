@@ -1,10 +1,11 @@
 import * as contract from "@hms/contract/settings/hotel";
+import { workingDay } from "../../kernel/businessDate.ts";
 import { answer } from "../../runner/reader.ts";
 import { readHotel } from "./public.ts";
 
-const hotel = answer(contract.hotel, (_query, { db }) => {
-  const { name, version } = readHotel(db);
-  return { name, version };
+const hotel = answer(contract.hotel, (_query, { db, now }) => {
+  const { name, version, details, bookingPolicy, extras, businessDate } = readHotel(db);
+  return { name, version, details, bookingPolicy, extras, businessDate, workingDay: workingDay(db, now) };
 });
 
 export const settingsReaders = [hotel];

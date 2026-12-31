@@ -44,6 +44,8 @@ export const COMMON_REFUSALS = {
   WRONG_ORIGIN: 403,
   /** From another computer, only HTTPS will do: anyone on the network could read the password. */
   HTTPS_REQUIRED: 403,
+  /** Too many passwords are being checked or made at this moment. Nothing was done: try again. */
+  BUSY: 429,
   /** This key was used for something else. */
   KEY_REUSED: 409,
   /** It ran before, and its answer held a secret that was not kept. */

@@ -1,0 +1,80 @@
+import type { Kobo } from "@hms/contract/money";
+import { LOWEST_PRICE } from "@hms/contract/property/fields";
+import { vatOn } from "../../kernel/tax.ts";
+import type { Db } from "../../kernel/db.ts";
+import { addNights, sayNight } from "../../kernel/nights.ts";
+
+/** `price` × `share` ÷ `whole`, to the whole naira, and never below the lowest price. In big numbers, because the product is too long for a common one. */
+export function inRatio(price: Kobo, share: Kobo, whole: Kobo): Kobo {
+  const half = BigInt(whole) * 50n;
+  const naira = Number((BigInt(price) * BigInt(share) + half) / (half * 2n));
+  return Math.max(LOWEST_PRICE, naira * 100);
+}
+
+type Price = { roomTypeId: string; priceKobo: Kobo } | { roomTypeId: null; priceKobo: null };
+
+/** The first price of a type or a plan has no start. */
+export const FROM_THE_START = "2000-01-01";
+
+/** Finds prices for one plan. */
+export function createPriceList(db: Db, ratePlanId: string) {
+  const ofType = db.prepare(`
+    SELECT price_kobo FROM room_type_prices WHERE room_type_id = ? AND from_night <= ? ORDER BY from_night DESC LIMIT 1`).pluck();
+  const ofPlan = db.prepare(`
+    SELECT room_type_id AS roomTypeId, price_kobo AS priceKobo FROM rate_plan_prices
+    WHERE rate_plan_id = ? AND from_night <= ? ORDER BY from_night DESC LIMIT 1`);
+  const ofNight = db.prepare("SELECT price_kobo FROM rate_days WHERE rate_plan_id = ? AND room_type_id = ? AND night = ?").pluck();
+  const typePrice = (roomTypeId: string, night: string) => ofType.get(roomTypeId, night) as Kobo;
+
+  /** What the plan charges, without a price set for the one night. */
+  function planPrice(roomTypeId: string, night: string): Kobo {
+    const own = typePrice(roomTypeId, night);
+    const plan = ofPlan.get(ratePlanId, night) as Price;
+    if (plan.roomTypeId === null) return own;
+    if (plan.roomTypeId === roomTypeId) return plan.priceKobo;
+    return inRatio(plan.priceKobo, own, typePrice(plan.roomTypeId, night));
+  }
+
+  return (roomTypeId: string, night: string): { priceKobo: Kobo; isOwnPrice: boolean } => {
+    const own = ofNight.get(ratePlanId, roomTypeId, night) as Kobo | undefined;
+    return own === undefined ? { priceKobo: planPrice(roomTypeId, night), isOwnPrice: false } : { priceKobo: own, isOwnPrice: true };
+  };
+}
+
+export interface NightRule {
+  isClosed: boolean;
+  minNights: number;
+}
+
+export function rulesOn(db: Db, roomTypeId: string, night: string): NightRule {
+  const row = db.prepare("SELECT is_closed, min_nights FROM night_rules WHERE room_type_id = ? AND night = ?").raw()
+    .get(roomTypeId, night) as [0 | 1, number] | undefined;
+  return { isClosed: row?.[0] === 1, minNights: row?.[1] ?? 1 };
+}
+
+export interface Quote {
+  nights: { night: string; rateKobo: Kobo; vatKobo: Kobo }[];
+  /** Why it can't be sold like this, or null. */
+  problem: string | null;
+}
+
+/** The price and VAT of each night of a new stay. Each night has the price and the tax of its own date. */
+export function quoteStay(db: Db, stay: { ratePlanId: string; roomTypeId: string; from: string; nights: number }): Quote {
+  const { ratePlanId, roomTypeId, from, nights } = stay;
+  const sold = db.prepare(`
+    SELECT 1 FROM rate_plans p JOIN rate_plan_types t ON t.rate_plan_id = p.id
+    WHERE p.id = ? AND t.room_type_id = ? AND p.is_on = 1 AND p.removed_at IS NULL`).get(ratePlanId, roomTypeId);
+  if (!sold) return { nights: [], problem: "This rate plan is off, or does not cover that room type." };
+
+  const price = createPriceList(db, ratePlanId);
+  const quote: Quote = { nights: [], problem: null };
+  for (let i = 0; i < nights; i++) {
+    const night = addNights(from, i);
+    const { priceKobo } = price(roomTypeId, night);
+    const { isClosed, minNights } = rulesOn(db, roomTypeId, night);
+    if (isClosed) quote.problem ??= `The night of ${sayNight(night)} is closed to new bookings.`;
+    if (nights < minNights) quote.problem ??= `A stay over ${sayNight(night)} must be at least ${minNights} nights.`;
+    quote.nights.push({ night, rateKobo: priceKobo, vatKobo: vatOn(db, priceKobo, night) });
+  }
+  return quote;
+}

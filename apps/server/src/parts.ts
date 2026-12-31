@@ -15,6 +15,13 @@ import { signInHandlers } from "./modules/people/commands/signIn.ts";
 import { createPasswords, type Passwords } from "./modules/people/passwords.ts";
 import { peopleReaders } from "./modules/people/queries.ts";
 import { createProve, reallyWait, type Wait } from "./modules/people/tries.ts";
+import { extendClosures } from "./modules/property/closures.ts";
+import { closureHandlers } from "./modules/property/commands/closures.ts";
+import { rateHandlers } from "./modules/property/commands/rates.ts";
+import { roomTypeHandlers } from "./modules/property/commands/roomTypes.ts";
+import { setTax } from "./modules/property/commands/tax.ts";
+import { propertyReaders } from "./modules/property/queries.ts";
+import { hotelHandlers } from "./modules/settings/commands/hotel.ts";
 import { setHotelName } from "./modules/settings/commands/setHotelName.ts";
 import { settingsReaders } from "./modules/settings/queries.ts";
 import { setupHandlers, setupReaders } from "./modules/setup/setup.ts";
@@ -48,11 +55,16 @@ export function createParts(passwords: Passwords = createPasswords(), wait: Wait
       ...roleHandlers,
       ...deviceHandlers,
       setHotelName,
+      ...hotelHandlers,
+      ...roomTypeHandlers,
+      ...rateHandlers,
+      ...closureHandlers,
+      setTax,
     ],
     reads,
-    readers: [...setupReaders, ...peopleReaders, ...deviceReaders, ...settingsReaders],
+    readers: [...setupReaders, ...peopleReaders, ...deviceReaders, ...settingsReaders, ...propertyReaders],
     topics: TOPICS,
-    jobs: { tidy },
+    jobs: { tidy, extendClosures },
     heartbeatMs: 15_000,
   };
 }

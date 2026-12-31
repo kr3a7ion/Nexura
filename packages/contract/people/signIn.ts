@@ -9,8 +9,6 @@ const CHECKED = {
   WRONG_PASSWORD: 422,
   /** Five wrong tries on this device. "details" has until, in milliseconds since 1970. */
   LOCKED: 429,
-  /** Too many people sign in at this moment. Nothing was counted. */
-  BUSY: 429,
 } as const;
 
 /** The server's answer sets the session cookie. Use a new key for every send, also after a lost answer. */

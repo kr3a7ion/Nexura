@@ -116,7 +116,8 @@ test("two changes to one version: the first is saved and the second is told what
   assert.deepEqual(answers.map((answer) => answer.status).sort(), [200, 409]);
   const refused = answers.find((answer) => answer.status === 409)!;
   refusedWith(refused, 409, "CHANGED");
-  assert.deepEqual(refused.body.error.details, { current: hotelRow(server.db) });
+  const { name, version } = refused.body.error.details.current;
+  assert.deepEqual({ name, version }, hotelRow(server.db));
   assert.equal(hotelRow(server.db).version, 2);
 });
 

@@ -3,9 +3,10 @@
 import crypto from "node:crypto";
 import { setTimeout } from "node:timers/promises";
 import type { Secret } from "@hms/contract/secret";
-import type { AppError } from "../../kernel/appError.ts";
+import { AppError } from "../../kernel/appError.ts";
 import type { Db } from "../../kernel/db.ts";
 import type { Preparation } from "../../runner/handler.ts";
+import { refusal } from "../../runner/refusal.ts";
 import type { Passwords } from "./passwords.ts";
 
 const TRIES = 5;
@@ -44,6 +45,11 @@ function countTry(db: Db, subject: string, device: string, now: number, locked: 
   return { triesLeft: TRIES - fails, waitMs: Math.min(Math.max(everywhere - TRIES, 0) * 1000, SLOWEST_MS) };
 }
 
+/** Takes back a try whose password was never looked at. */
+function forgetTry(db: Db, subject: string, device: string): void {
+  db.prepare("UPDATE sign_in_failures SET fails = fails - 1, locked_until = NULL WHERE subject = ? AND device_id = ?").run(subject, device);
+}
+
 export function clearTries(db: Db, subject: string, device?: string): number {
   const everywhere = device === undefined;
   return db.prepare(`DELETE FROM sign_in_failures WHERE subject = ? ${everywhere ? "" : "AND device_id = ?"}`)
@@ -62,21 +68,26 @@ export interface Claim {
 }
 
 export type Prove = (
-  caller: Pick<Preparation<{ WRONG_PASSWORD: 422; LOCKED: 429; BUSY: 429 }>, "db" | "now" | "deviceId" | "refuse" | "note">,
+  caller: Pick<Preparation<{ WRONG_PASSWORD: 422; LOCKED: 429 }>, "db" | "now" | "deviceId" | "refuse" | "note">,
   claim: Claim,
 ) => Promise<void>;
 
 /** Checks a password or code, and refuses a wrong one. Someone unknown gets the same answer, as slowly. */
 export function createProve(passwords: Passwords, wait: Wait): Prove {
   return async ({ db, now, deviceId, refuse, note }, { username, personId, hashed, secret, wrong }) => {
-    if (passwords.isBusy()) throw refuse("BUSY", "Many people are signing in. Try again in a moment.");
+    if (passwords.isBusy()) throw refusal("BUSY", "Many people are signing in. Try again in a moment.");
     const subject = personId ?? hidden(username);
     const device = deviceId ?? "";
     const { triesLeft, waitMs } = countTry(db, subject, device, now, (until) =>
       refuse("LOCKED", "This username is locked for 15 minutes.", { details: { until } }));
 
     await wait(waitMs);
-    if (!(await passwords.matches(hashed, secret))) {
+    const isRight = await passwords.matches(hashed, secret).catch((err: unknown) => {
+      // Others filled the places while this one waited.
+      if (err instanceof AppError && err.code === "BUSY") forgetTry(db, subject, device);
+      throw err;
+    });
+    if (!isRight) {
       if (triesLeft === 0 && personId) note("person", personId, { lockedOn: deviceId ?? "any other browser" });
       throw refuse("WRONG_PASSWORD", wrong, { details: { triesLeft } });
     }

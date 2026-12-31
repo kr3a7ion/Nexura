@@ -5,15 +5,25 @@ import {
 } from "./people/accounts.ts";
 import { setRoleDepartment, setRoleScreen } from "./people/roles.ts";
 import { changePassword, makeResetCode, signIn, signOut, useResetCode } from "./people/signIn.ts";
+import { closeRoom, reopenRoom } from "./property/closures.ts";
+import {
+  addRatePlan, changeRatePlan, removeRatePlan, setNightPrices, setNightRules, setRatePlanPrice,
+} from "./property/rates.ts";
+import { addRooms, addRoomType, changeRoomType, removeRoom, removeRoomType, setRoomTypePrice } from "./property/roomTypes.ts";
+import { setTax } from "./property/tax.ts";
+import { setBookingPolicy, setExtras, setHotelDetails } from "./settings/hotel.ts";
 import { setHotelName } from "./settings/setHotelName.ts";
-import { createOwner, finish, setDepartments } from "./setup/setup.ts";
+import { createOwner, finish, setBusinessDate, setDepartments, setRooms } from "./setup/setup.ts";
 
 /** Every command there is. The server does not start unless it can carry out each one. */
 export const commands: readonly Command[] = [
-  createOwner, setDepartments, finish,
+  createOwner, setBusinessDate, setRooms, setDepartments, finish,
   signIn, signOut, changePassword, useResetCode, makeResetCode,
   createUser, removeNewUser, resetPassword, unlockUsername, setRole, setLevel, blockScreen, markLeft,
   setRoleDepartment, setRoleScreen,
   registerDevice, removeDevice,
-  setHotelName,
+  setHotelName, setHotelDetails, setBookingPolicy, setExtras,
+  addRoomType, changeRoomType, setRoomTypePrice, removeRoomType, addRooms, removeRoom,
+  addRatePlan, changeRatePlan, setRatePlanPrice, removeRatePlan, setNightPrices, setNightRules,
+  closeRoom, reopenRoom, setTax,
 ];

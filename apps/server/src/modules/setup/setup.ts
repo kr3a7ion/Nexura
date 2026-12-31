@@ -1,10 +1,13 @@
 import * as contract from "@hms/contract/setup/setup";
+import { calendarDay } from "../../kernel/businessDate.ts";
 import type { Db } from "../../kernel/db.ts";
+import { addNights } from "../../kernel/nights.ts";
 import { handle, handlePrepared, type Handler } from "../../runner/handler.ts";
 import { answer } from "../../runner/reader.ts";
 import {
   addPerson, mustBeStrong, newResetCode, plainCode, saveResetCode, setDepartmentsOn, startSession, whoLosesDepartment, type Passwords,
 } from "../people/public.ts";
+import { hasRooms, replaceRooms } from "../property/public.ts";
 import { changeHotel, mustBeCurrent, readHotel } from "../settings/public.ts";
 
 const NOT_YOURS = "Only a hotel manager sets the hotel up.";
@@ -26,12 +29,34 @@ const setDepartments = handle(contract.setDepartments, ({ version, departments }
   return changeHotel(context, () => setDepartmentsOn(db, departments));
 });
 
+const setBusinessDate = handle(contract.setBusinessDate, ({ version, businessDate }, context) => {
+  const { db, now, person, refuse } = context;
+  if (person.role !== "MGT") throw refuse("NOT_YOURS", NOT_YOURS);
+  if (readHotel(db).setUpAt !== null) throw refuse("ALREADY_SET_UP", "Only closing a day moves the business date now.");
+  mustBeCurrent(context, version);
+  const today = calendarDay(now);
+  if (businessDate < addNights(today, -31) || businessDate > addNights(today, 1)) {
+    throw refuse("WRONG_DAY", "The business date is the day the hotel is on now. Choose a day in the last month, or tomorrow at the latest.");
+  }
+  return changeHotel(context, () => db.prepare("UPDATE hotel SET business_date = ?").run(businessDate));
+});
+
+const setRooms = handle(contract.setRooms, ({ types }, context) => {
+  const { db, person, refuse } = context;
+  if (person.role !== "MGT") throw refuse("NOT_YOURS", NOT_YOURS);
+  if (readHotel(db).setUpAt !== null) throw refuse("ALREADY_SET_UP", "This hotel is already set up. Change its rooms in Room types.");
+  replaceRooms(context, types);
+  return {};
+});
+
 const finish = handle(contract.finish, (_input, context) => {
   const { db, now, person, refuse } = context;
   if (person.role !== "MGT") throw refuse("NOT_YOURS", NOT_YOURS);
-  const { name, setUpAt } = readHotel(db);
+  const { name, setUpAt, businessDate, details } = readHotel(db);
   if (setUpAt !== null) throw refuse("ALREADY_SET_UP", "This hotel is already set up.");
-  if (!name) throw refuse("NOT_READY", "Enter the hotel's name first.");
+  if (!name || !details.address) throw refuse("NOT_READY", "Enter the hotel's name and address first.");
+  if (!businessDate) throw refuse("NOT_READY", "Choose the business date first.");
+  if (!hasRooms(db)) throw refuse("NOT_READY", "Add the hotel's rooms first.");
   return changeHotel(context, () => db.prepare("UPDATE hotel SET set_up_at = ?").run(now));
 });
 
@@ -42,7 +67,6 @@ export function setupHandlers(passwords: Passwords): Handler[] {
     contract.createOwner,
     async ({ username, password }, { db, refuse }) => {
       if (hasPeople(db)) throw refuse("ALREADY_SET_UP", "This hotel already has an owner. Sign in instead.");
-      if (passwords.isBusy()) throw refuse("BUSY", "The server is busy. Try again in a moment.");
       mustBeStrong(password, username, refuse);
       const resetCode = newResetCode();
       return { resetCode, hash: await passwords.hash(password), codeHash: await passwords.hash(plainCode(resetCode)) };
@@ -57,5 +81,5 @@ export function setupHandlers(passwords: Passwords): Handler[] {
       return { resetCode };
     },
   );
-  return [createOwner, setDepartments, finish];
+  return [createOwner, setBusinessDate, setRooms, setDepartments, finish];
 }
