@@ -4,6 +4,8 @@ import path from "node:path";
 import { pino } from "pino";
 import { runMigrations } from "../src/kernel/migrate.ts";
 import { openDatabase, type Db } from "../src/kernel/db.ts";
+import { holdForGroup } from "../src/kernel/heldRooms.ts";
+import { addNights } from "../src/kernel/nights.ts";
 import { holdNights, type RoomContext } from "../src/kernel/roomNights.ts";
 import { immediateTransaction } from "../src/kernel/tx.ts";
 
@@ -61,10 +63,25 @@ export function addBookings(db: Db, ids: readonly string[]): void {
   for (const id of ids) add.run({ id });
 }
 
+/** Holds rooms of one type for a group, and makes the group if there is none with that id. */
+export function holdGroup(context: RoomContext, groupId: string, roomTypeId: string, from: string, nights: number, held: number): void {
+  const { db } = context;
+  immediateTransaction(db, () => {
+    addBookings(db, []);
+    db.prepare(`
+      INSERT OR IGNORE INTO groups (id, number, name, kind, organizer, phone, email, stage, contract, rooms_paid_by, deposit_pct, notes,
+        arrival, departure, rate_plan_id, cutoff, created_at, created_by, updated_at)
+      VALUES (@id, @id, @id, 'Other', '', '', '', 'tentative', 'none', 'group', 0, '', @from, @until, 'test', @from, 0, 'test', 0)`)
+      .run({ id: groupId, from, until: addNights(from, nights) });
+    holdForGroup(context, groupId, Array.from({ length: nights }, (_, i) => ({ night: addNights(from, i), roomTypeId, held, rateKobo: 1 })));
+  });
+}
+
 /** Holds nights for a booking, and makes the booking if there is none with that id. */
-export function hold(context: RoomContext, booking: Parameters<typeof holdNights>[1]): void {
+export function hold(context: RoomContext, booking: Parameters<typeof holdNights>[1] & { groupId?: string }): void {
   immediateTransaction(context.db, () => {
     addBookings(context.db, [booking.bookingId]);
+    if (booking.groupId) context.db.prepare("UPDATE bookings SET group_id = ? WHERE id = ?").run(booking.groupId, booking.bookingId);
     holdNights(context, booking);
   });
 }

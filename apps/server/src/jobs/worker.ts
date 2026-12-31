@@ -1,17 +1,27 @@
 import type { Logger } from "pino";
 import type { Db } from "../kernel/db.ts";
+import type { Change } from "../runner/changes.ts";
 import { addJob } from "./queue.ts";
 
 const LOOK_EVERY_MS = 1000;
 const FIRST_WAIT_MS = 5000;
 const LONGEST_WAIT_MS = 15 * 60_000;
 
+/** Runs `work` in one transaction, and saves what it changed for the audit log, the screens and central. */
+export type SaveWork = (kind: string, now: number, work: (changed: (change: Change) => void) => void) => void;
+
+export interface JobContext {
+  db: Db;
+  now: number;
+  save(work: (changed: (change: Change) => void) => void): void;
+}
+
 export interface JobHandler {
   /**
    * Does the work. If it throws, it runs again later. It can also run again after it
    * finished, if the power went just then, so doing it twice must do no harm.
    */
-  run(data: unknown, context: { db: Db; now: number }): Promise<void>;
+  run(data: unknown, context: JobContext): Promise<void>;
   /** For a job that repeats: how long after each success. */
   everyMs?: number;
 }
@@ -32,8 +42,8 @@ export interface Worker {
 }
 
 /** Runs queued jobs: those of one kind in turn, different kinds side by side. */
-export function startWorker(options: { db: Db; log: Logger; jobs: JobHandlers; now?: () => number }): Worker {
-  const { db, log, jobs, now = Date.now } = options;
+export function startWorker(options: { db: Db; log: Logger; jobs: JobHandlers; save: SaveWork; now?: () => number }): Worker {
+  const { db, log, jobs, save, now = Date.now } = options;
   const nextDue = db.prepare("SELECT id, data, failures FROM jobs WHERE kind = ? AND run_at <= ? ORDER BY run_at, id LIMIT 1");
   const running = new Map<string, Promise<void>>();
   let stopping = false;
@@ -49,7 +59,8 @@ export function startWorker(options: { db: Db; log: Logger; jobs: JobHandlers; n
       if (!job) return;
       let failure: { err: unknown } | undefined;
       try {
-        await run(JSON.parse(job.data), { db, now: now() });
+        const at = now();
+        await run(JSON.parse(job.data), { db, now: at, save: (work) => save(kind, at, work) });
       } catch (err) {
         failure = { err };
       }

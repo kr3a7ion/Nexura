@@ -85,6 +85,8 @@ export const availability = read({
       toSell: z.int(),
       /** With or without a room yet. */
       booked: z.int(),
+      /** Promised to groups or offered to waiting guests, and not booked yet. reservations.holds names them. */
+      held: z.int(),
       /** Below zero when more is booked than there are rooms: show "2 over". */
       free: z.int(),
     })),

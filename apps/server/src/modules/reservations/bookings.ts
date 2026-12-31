@@ -25,6 +25,8 @@ export interface Booking {
   version: number;
   status: (typeof BOOKING_STATUSES)[number];
   guestId: string;
+  /** The group they came with. */
+  groupId: string | null;
   roomTypeId: string;
   ratePlanId: string;
   arrival: string;
@@ -43,7 +45,7 @@ export interface Booking {
 
 export function findBooking(db: Db, id: string): Booking | undefined {
   const row = db.prepare(`
-    SELECT id, number, version, status, guest_id AS guestId, room_type_id AS roomTypeId, rate_plan_id AS ratePlanId,
+    SELECT id, number, version, status, guest_id AS guestId, group_id AS groupId, room_type_id AS roomTypeId, rate_plan_id AS ratePlanId,
            arrival, departure, adults, children, source, eta, requests, late_rate_kobo AS lateRateKobo
     FROM bookings WHERE id = ?`).get(id) as Omit<Booking, "nights" | "extras"> | undefined;
   return row && {

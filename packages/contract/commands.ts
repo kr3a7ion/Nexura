@@ -15,6 +15,10 @@ import { setTax } from "./property/tax.ts";
 import {
   assignRoom, cancelBooking, changeBooking, changeDates, createBooking, markNoShow, swapRooms,
 } from "./reservations/bookings.ts";
+import { cancelGroup, changeGroup, changeGroupRooms, holdGroup, pickUpGroupRoom, releaseGroup, takeGroupPayment } from "./reservations/groups.ts";
+import {
+  addToWaitlist, bookFromWaitlist, changeWaitlistEntry, endOffer, moveOnWaitlist, noteWaitlistCall, offerRoom, removeFromWaitlist,
+} from "./reservations/waitlist.ts";
 import { setBookingPolicy, setExtras, setHotelDetails } from "./settings/hotel.ts";
 import { setHotelName } from "./settings/setHotelName.ts";
 import { createOwner, finish, setBusinessDate, setDepartments, setRooms } from "./setup/setup.ts";
@@ -31,5 +35,7 @@ export const commands: readonly Command[] = [
   addRatePlan, changeRatePlan, setRatePlanPrice, removeRatePlan, setNightPrices, setNightRules,
   closeRoom, reopenRoom, setTax,
   createBooking, changeBooking, changeDates, assignRoom, swapRooms, cancelBooking, markNoShow,
+  holdGroup, changeGroup, changeGroupRooms, pickUpGroupRoom, releaseGroup, cancelGroup, takeGroupPayment,
+  addToWaitlist, changeWaitlistEntry, moveOnWaitlist, noteWaitlistCall, removeFromWaitlist, offerRoom, endOffer, bookFromWaitlist,
   addGuest, updateGuest, addGuestNote, mergeGuests,
 ];

@@ -1,4 +1,4 @@
-// The money a booking brings before the guest arrives: a deposit, and the fee when it is cancelled.
+// The money a booking or a group brings before anyone arrives: a deposit, and the fee when a booking is cancelled.
 // Part 7 builds the rest of the bill on these records.
 import crypto from "node:crypto";
 import type { PaymentIn } from "@hms/contract/finance/payments";
@@ -8,19 +8,22 @@ import type { Db } from "../../kernel/db.ts";
 import { vatWithin } from "../../kernel/tax.ts";
 import type { Context } from "../../runner/handler.ts";
 
-type Booking = Pick<Context, "db" | "now" | "person" | "changed">;
+type Taking = Pick<Context, "db" | "now" | "person" | "changed">;
 
-/** Opens the guest's bill with the booking, so a deposit has a place to go. */
-export function openFolio({ db, now, changed }: Booking, bookingId: string, number: string): string {
+type Owner = { bookingId: string } | { groupId: string };
+
+/** Opens the bill with the booking or the group, so a deposit has a place to go. */
+export function openFolio({ db, now, changed }: Taking, owner: Owner, number: string): string {
   const id = crypto.randomUUIDv7();
-  db.prepare("INSERT INTO folios (id, number, booking_id, created_at) VALUES (?, ?, ?, ?)").run(id, number, bookingId, now);
-  const folio = { number, bookingId };
+  db.prepare("INSERT INTO folios (id, number, booking_id, group_id, created_at) VALUES (@id, @number, @bookingId, @groupId, @now)")
+    .run({ id, number, bookingId: null, groupId: null, ...owner, now });
+  const folio = { number, ...owner };
   changed({ topic: "bills", record: "folio", id, version: 1, before: null, after: folio, central: folio });
   return id;
 }
 
 /** Money taken counts on the day the books are on, whatever the clock says. */
-export function takePayment({ db, now, person, changed }: Booking, folioId: string, payment: PaymentIn): void {
+export function takePayment({ db, now, person, changed }: Taking, folioId: string, payment: PaymentIn): void {
   const { amountKobo, method, reference } = payment;
   const id = crypto.randomUUIDv7();
   const day = businessDate(db);
@@ -32,7 +35,7 @@ export function takePayment({ db, now, person, changed }: Booking, folioId: stri
 }
 
 /** Puts a fee that includes VAT on the bill, as the fee and its tax. */
-export function addFee({ db, now, person, changed }: Booking, folioId: string, kind: "cancellation fee" | "no-show fee", withVatKobo: Kobo): void {
+export function addFee({ db, now, person, changed }: Taking, folioId: string, kind: "cancellation fee" | "no-show fee", withVatKobo: Kobo): void {
   const day = businessDate(db)!;
   const vatKobo = vatWithin(db, withVatKobo, day);
   const add = db.prepare(`
@@ -48,19 +51,19 @@ export function addFee({ db, now, person, changed }: Booking, folioId: string, k
   if (vatKobo > 0) entry("vat", vatKobo, feeId);
 }
 
-/** What is on a booking's bills, and what was paid onto them. */
-export function billOf(db: Db, bookingId: string): { postedKobo: Kobo; paidKobo: Kobo } {
+/** What is on the bills of a booking or a group, and what was paid onto them. */
+export function billOf(db: Db, ownerId: string): { postedKobo: Kobo; paidKobo: Kobo } {
   return db.prepare(`
-    SELECT (SELECT coalesce(sum(e.amount_kobo), 0) FROM folio_entries e JOIN folios f ON f.id = e.folio_id WHERE f.booking_id = @bookingId) AS postedKobo,
-           (SELECT coalesce(sum(a.amount_kobo), 0) FROM payment_allocations a JOIN folios f ON f.id = a.folio_id WHERE f.booking_id = @bookingId) AS paidKobo`)
-    .get({ bookingId }) as { postedKobo: Kobo; paidKobo: Kobo };
+    SELECT (SELECT coalesce(sum(e.amount_kobo), 0) FROM folio_entries e JOIN folios f ON f.id = e.folio_id WHERE f.booking_id = @ownerId OR f.group_id = @ownerId) AS postedKobo,
+           (SELECT coalesce(sum(a.amount_kobo), 0) FROM payment_allocations a JOIN folios f ON f.id = a.folio_id WHERE f.booking_id = @ownerId OR f.group_id = @ownerId) AS paidKobo`)
+    .get({ ownerId }) as { postedKobo: Kobo; paidKobo: Kobo };
 }
 
-export const folioOf = (db: Db, bookingId: string) =>
-  db.prepare("SELECT id, number FROM folios WHERE booking_id = ?").get(bookingId) as { id: string; number: string };
+export const folioOf = (db: Db, ownerId: string) =>
+  db.prepare("SELECT id, number FROM folios WHERE booking_id = @ownerId OR group_id = @ownerId").get({ ownerId }) as { id: string; number: string };
 
-export const paymentsOf = (db: Db, bookingId: string) => db.prepare(`
+export const paymentsOf = (db: Db, ownerId: string) => db.prepare(`
   SELECT p.id, a.amount_kobo AS amountKobo, p.method, p.reference, s.name AS "by", p.created_at AS at
   FROM payment_allocations a JOIN payments p ON p.id = a.payment_id JOIN folios f ON f.id = a.folio_id JOIN staff s ON s.id = p.created_by
-  WHERE f.booking_id = ? ORDER BY p.created_at, p.id`)
-  .all(bookingId) as { id: string; amountKobo: Kobo; method: PaymentIn["method"]; reference: string; by: string; at: number }[];
+  WHERE f.booking_id = @ownerId OR f.group_id = @ownerId ORDER BY p.created_at, p.id`)
+  .all({ ownerId }) as { id: string; amountKobo: Kobo; method: PaymentIn["method"]; reference: string; by: string; at: number }[];

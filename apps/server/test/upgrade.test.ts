@@ -5,10 +5,11 @@ import { pino } from "pino";
 import { test } from "vitest";
 import { openDatabase } from "../src/kernel/db.ts";
 import { runMigrations } from "../src/kernel/migrate.ts";
+import { billOf } from "../src/modules/finance/public.ts";
 import { readHotel } from "../src/modules/settings/public.ts";
 import { countNights } from "../src/kernel/roomCount.ts";
 import { addClosure } from "../src/modules/property/closures.ts";
-import { addRooms, contextOf, hold, TODAY } from "./smallHotel.ts";
+import { addBookings, addRooms, contextOf, hold, holdGroup, TODAY } from "./smallHotel.ts";
 import { tempDir } from "./tempDir.ts";
 
 const SHIPPED = path.join(import.meta.dirname, "..", "src", "migrations");
@@ -68,5 +69,38 @@ test("the tables for bookings arrive in a hotel with rooms, prices and closed ro
   assert.deepEqual(countNights(db, TODAY, 1).map(({ roomTypeId, free }) => [roomTypeId, free]), [["Standard", 1], ["Deluxe", 0]]);
   assert.throws(() => db.prepare("UPDATE room_nights SET booking_id = 'nobody'").run(), /FOREIGN KEY/);
   assert.throws(() => db.prepare("DELETE FROM bookings").run(), /FOREIGN KEY/);
+  db.close();
+});
+
+test("groups and the waiting list arrive in a hotel with bookings and money, and every bill keeps its booking", () => {
+  const { db, migrate } = openOlder("0005");
+  addRooms(db, { Standard: ["101", "102"] });
+  addBookings(db, ["A"]);
+  db.exec(`
+    INSERT INTO room_nights VALUES ('A', '${TODAY}', 'Standard', '101', 3500000, 1, 'planned');
+    UPDATE counters SET last = 2801 WHERE name = 'booking';
+    INSERT INTO folios VALUES ('f', 'FO-2801', 'A', 7);
+    INSERT INTO payments VALUES ('p', 5000, 'cash', '', '${TODAY}', 7, 'test');
+    INSERT INTO payment_allocations VALUES ('p', 'f', 5000);
+    INSERT INTO folio_entries VALUES ('e', 'f', 'cancellation fee', NULL, 4000, '${TODAY}', 7, 'test'), ('v', 'f', 'vat', 'e', 300, '${TODAY}', 7, 'test');
+    INSERT INTO booking_endings VALUES ('A', 'Ill', 4300, 4300, 7, 'test');`);
+  const tables = db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT IN ('schema_migrations', 'folios', 'bookings', 'counters')")
+    .pluck().all() as string[];
+  const kept = () => tables.map((table) => [table, db.prepare(`SELECT * FROM "${table}"`).all()]);
+  const before = kept();
+  const booking = db.prepare("SELECT * FROM bookings").get() as object;
+
+  migrate();
+  assert.deepEqual(kept(), before);
+  assert.deepEqual(db.prepare("SELECT * FROM bookings").get(), { ...booking, group_id: null });
+  assert.deepEqual(db.prepare("SELECT * FROM folios").all(), [{ id: "f", number: "FO-2801", booking_id: "A", group_id: null, created_at: 7 }]);
+  assert.deepEqual(db.prepare("SELECT * FROM counters ORDER BY name").all().map((row) => Object.values(row as object)),
+    [["booking", 2801], ["group", 0], ["guest", 0], ["waitlist", 0]]);
+  assert.deepEqual(billOf(db, "A"), { postedKobo: 4300, paidKobo: 5000 });
+  assert.deepEqual(db.pragma("foreign_key_check"), []);
+  assert.throws(() => db.prepare("DELETE FROM folios").run(), /FOREIGN KEY/, "entries and payments still refer to it");
+  assert.throws(() => db.prepare("INSERT INTO folios VALUES ('x', 'FO-1', NULL, NULL, 7)").run(), /CHECK/);
+  holdGroup(contextOf(db), "g", "Standard", TODAY, 1, 1);
+  assert.deepEqual(countNights(db, TODAY, 1).map(({ booked, held, free }) => [booked, held, free]), [[1, 1, 0]]);
   db.close();
 });

@@ -12,6 +12,7 @@ export const BookingSummary = z.object({
   guestId: z.string(), guestName: z.string(), isVip: z.boolean(),
   /** The type booked. */
   roomTypeId: z.string(),
+  groupId: z.string().nullable(),
   arrival: z.string(), departure: z.string(), nights: z.int(),
   /** Empty while it has no room. With more than one, the guest moves on each `from` after the first. */
   rooms: z.array(Part),
@@ -55,7 +56,7 @@ export const booking = read({
       payments: z.array(z.object({
         id: z.string(), amountKobo: z.int(), method: z.enum(PAYMENT_METHODS), reference: z.string(), by: z.string(), at: z.int(),
       })),
-      /** What the hotel's terms still ask for before keys are given. */
+      /** What the hotel's terms still ask for before keys are given. 0 when a group pays for the room. */
       depositDueKobo: z.int(),
       ending: z.object({ reason: z.string(), feeKobo: z.int(), keptKobo: z.int(), owedBackKobo: z.int(), by: z.string(), at: z.int() }).nullable(),
     }).nullable(),
