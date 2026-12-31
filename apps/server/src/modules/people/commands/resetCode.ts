@@ -1,7 +1,7 @@
 import * as contract from "@hms/contract/people/signIn";
 import { handlePrepared, type Handler } from "../../../runner/handler.ts";
 import { newResetCode, plainCode, type Passwords } from "../passwords.ts";
-import { changePerson, saveResetCode, setPassword } from "../people.ts";
+import { changePerson, rememberGiver, saveResetCode, setPassword } from "../people.ts";
 import { endSessions } from "../sessions.ts";
 import { mustBeStrong, proveOwn, userNamed, userOf, WRONG_CURRENT } from "../signingIn.ts";
 import type { Prove } from "../tries.ts";
@@ -29,6 +29,7 @@ export function resetCodeHandlers(passwords: Passwords, prove: Prove): Handler[]
       if (!user || user.leftOn || user.codeHash !== proved) throw refuse("WRONG_PASSWORD", WRONG);
       const { personId } = user;
       changePerson(context, personId, () => setPassword(db, personId, hash, false));
+      rememberGiver(db, personId, null, now);
       saveResetCode(db, personId, codeHash, now);
       endSessions(db, personId);
       actAs(personId);

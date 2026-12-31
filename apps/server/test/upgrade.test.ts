@@ -9,9 +9,8 @@ import { addNights } from "../src/kernel/nights.ts";
 import { billMoney } from "../src/modules/finance/public.ts";
 import { readHotel } from "../src/modules/settings/public.ts";
 import { countNights } from "../src/kernel/roomCount.ts";
-import { addClosure } from "../src/modules/property/closures.ts";
 import { atDesk } from "./desk.ts";
-import { addBookings, addRooms, contextOf, hold, holdGroup, TODAY } from "./smallHotel.ts";
+import { addBookings, addRooms, closeRoom, contextOf, hold, holdGroup, TODAY } from "./smallHotel.ts";
 import { tempDir } from "./tempDir.ts";
 
 const SHIPPED = path.join(import.meta.dirname, "..", "src", "migrations");
@@ -40,7 +39,8 @@ test("the tables for rooms arrive in a hotel that already has people and setting
     INSERT INTO users (person_id, username, password_hash, must_change, role) VALUES ('p', 'olu.ade', 'hash', 0, 'MGT');
     INSERT INTO sessions (id, token_hash, person_id, created_at, expires_at) VALUES ('s', 't', 'p', 1, 2);
     INSERT INTO role_closed_screens (role, screen) VALUES ('FD', 'rate-management');`);
-  const kept = () => ["departments", "staff", "users", "sessions", "role_closed_screens"].map((table) => db.prepare(`SELECT * FROM ${table}`).all());
+  const kept = () => ["departments", "staff", "sessions", "role_closed_screens"].map((table) => db.prepare(`SELECT * FROM ${table}`).all())
+    .concat(db.prepare("SELECT person_id, username, password_hash, must_change, role FROM users").all());
   const before = kept();
 
   migrate();
@@ -62,7 +62,7 @@ test("the tables for bookings arrive in a hotel with rooms, prices and closed ro
     INSERT INTO rate_plans (id, name, dates, is_on, created_at, created_by, updated_at) VALUES ('plan', 'Standard Rate', '', 1, 0, 'p', 0);
     INSERT INTO rate_plan_types VALUES ('plan', 'Standard');
     INSERT INTO extras VALUES (0, 'Breakfast', 450000, 'night');`);
-  addClosure(db, { roomId: "201", from: TODAY, until: null, reason: "Broken window" }, { personId: "p", now: 0, today: TODAY });
+  closeRoom(db, { roomId: "201", from: TODAY, until: null, reason: "Broken window" }, { personId: "p", now: 0, today: TODAY });
   const tables = db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT IN ('schema_migrations', 'room_nights')").pluck().all() as string[];
   const kept = () => tables.map((table) => [table, db.prepare(`SELECT * FROM "${table}"`).all()]);
   const before = kept();
@@ -172,5 +172,60 @@ test("bills arrive in a hotel with deposits, a late fee and a group that pays fo
   assert.equal(paidKobo, 3_000_000);
   assert.deepEqual(money("fa"), [0, 0, 0]);
   assert.throws(() => db.prepare("UPDATE folio_entries SET amount_kobo = 0").run(), /only added to/);
+  db.close();
+});
+
+test("discounts, voids and refunds arrive in a hotel with moved, paid and invoiced bills", () => {
+  const { db, migrate } = openOlder("0007");
+  addRooms(db, { Standard: ["101"] });
+  addBookings(db, ["A", "B"]);
+  db.exec("UPDATE bookings SET status = 'in house' WHERE id = 'A'");
+  const entry = (id: string, folio: string, kind: string, amount: number, rest: { of?: string; answers?: string; from?: string } = {}) => db.prepare(`
+    INSERT INTO folio_entries (id, folio_id, booking_id, kind, category, description, night, quantity, of_entry_id, answers_id, moved_from_id, amount_kobo, business_date, created_at, created_by)
+    VALUES (?, ?, 'A', ?, 'Bar', 'Wine', NULL, 1, ?, ?, ?, ?, '${TODAY}', 7, 'test')`).run(id, folio, kind, rest.of ?? null, rest.answers ?? null, rest.from ?? null, amount);
+  db.exec(`
+    UPDATE hotel SET business_date = '${TODAY}';
+    UPDATE counters SET last = 1 WHERE name IN ('receipt', 'invoice');
+    INSERT INTO staff (id, name, job_title, department, level, created_at, created_by, updated_at) VALUES ('m', 'Manager', '', 'Management', 'Manager', 1, NULL, 1), ('d', 'Desk', '', 'Front Desk', 'Staff', 2, 'm', 1), ('o', 'Owner', '', 'Management', 'Manager', 1, NULL, 1);
+    INSERT INTO users (person_id, username, password_hash, must_change, role) VALUES ('m', 'm', 'h', 0, 'MGT'), ('d', 'd', 'h', 0, 'FD'), ('o', 'o', 'h', 0, 'MGT');
+    INSERT INTO audit_log (n, at, epoch, command, person_id, record, record_id, previous_hash, hash) VALUES
+      (1, 10, 'e', 'people.resetPassword', 'o', 'person', 'm', '', ''), (2, 20, 'e', 'people.resetPassword', 'd', 'person', 'm', '', ''),
+      (3, 30, 'e', 'people.resetPassword', 'm', 'person', 'o', '', ''), (4, 40, 'e', 'people.useResetCode', 'o', 'person', 'o', '', '');
+    INSERT INTO accounts (id, number, name, name_key, contact, address, tin, credit_limit_kobo, created_at, created_by, updated_at) VALUES ('Z', 'CL-001', 'Zuma', 'zuma', '', '', '', 100000000, 0, 'test', 0);
+    INSERT INTO folios (id, number, booking_id, account_id, created_at) VALUES ('fa', 'FO-A', 'A', NULL, 7), ('fb', 'FO-B', 'B', NULL, 7), ('fz', 'FO-A-2', 'A', 'Z', 8);
+    INSERT INTO room_nights (booking_id, night, room_type_id, rate_kobo, occupies, charge) VALUES ('B', '${TODAY}', 'Standard', 1000000, 1, 'planned');
+    INSERT INTO documents VALUES ('r', 'receipt', 1, 'RCT-00001', 'fa', 500000, '{}', '${TODAY}', 7, 'test'), ('i', 'invoice', 1, 'INV-00001', 'fz', 107500, '{}', '${TODAY}', 7, 'test');
+    INSERT INTO payments VALUES ('p1', 300000, 'card', 'POS 1', '${TODAY}', 7, 'test', 'r'), ('p2', 200000, 'cash', '', '${TODAY}', 7, 'test', 'r');
+    INSERT INTO payment_allocations VALUES ('a1', 'p1', 'fa', 300000, 7, 'test'), ('a2', 'p2', 'fa', 200000, 7, 'test'), ('a3', 'p2', 'fa', -50000, 8, 'test'), ('a4', 'p2', 'fz', 50000, 8, 'test');`);
+  entry("w", "fa", "charge", 100_000);
+  entry("wv", "fa", "vat", 7_500, { of: "w" });
+  entry("x", "fa", "charge", -100_000, { answers: "w" });
+  entry("xv", "fa", "vat", -7_500, { of: "x", answers: "wv" });
+  entry("y", "fz", "charge", 100_000, { from: "w" });
+  entry("yv", "fz", "vat", 7_500, { of: "y", from: "wv" });
+  entry("z", "fa", "charge", 50_000);
+  entry("zv", "fa", "vat", 3_750, { of: "z" });
+  db.prepare("INSERT INTO invoice_entries VALUES ('y', 'i')").run();
+  const kept = () => ["staff", "folio_entries", "invoice_entries", "payments", "payment_allocations", "documents", "room_nights", "folios", "accounts"]
+    .map((table) => db.prepare(`SELECT * FROM ${table}`).all() as object[]);
+  const before = kept();
+  const { run, read } = atDesk(db, "d", "FD");
+
+  migrate();
+  kept().forEach((rows, i) => assert.deepEqual(rows.map((row, j) => ({ ...row, ...before[i]![j] })), rows, "what was there is unchanged"));
+  assert.deepEqual(kept().map(({ length }) => length), before.map(({ length }) => length));
+  assert.deepEqual(db.pragma("foreign_key_check"), []);
+  assert.deepEqual(db.prepare("SELECT person_id, given_by, at, is_new FROM password_givers ORDER BY n").raw().all(),
+    [["m", null, 1, 1], ["o", null, 1, 1], ["d", "m", 2, 1], ["m", "o", 10, 0], ["m", "d", 20, 0], ["o", "m", 30, 0], ["o", null, 40, 0]], "who gave each password, in order");
+
+  const lineIds = ["z"];
+  assert.equal(run("finance.voidCharge", { folioId: "fa", lineIds, totalKobo: 53_750, reason: "Wrong bill" }).approvalId, null);
+  assert.throws(() => run("finance.voidCharge", { folioId: "fz", lineIds: ["y"], totalKobo: 107_500, reason: "Wrong bill" }), { code: "ON_AN_INVOICE" });
+  const { approvalId } = run("finance.askRefund", { folioId: "fa", amountKobo: 450_000, reason: "Leaves" });
+  const approve = (personId: string) => atDesk(db, personId).run("approvals.approve", { approvalId });
+  assert.throws(() => approve("m"), { code: "SAME_PERSON" }, "the desk had reset this manager's password");
+  assert.deepEqual(approve("o"), { status: "approved", note: "" });
+  assert.deepEqual(read("finance.bill", { folioId: "fa" }).bill.refunds.map(({ method, amountKobo }: any) => [method, amountKobo]), [["cash", 150_000], ["card", 300_000]]);
+  assert.throws(() => db.prepare("DELETE FROM folio_entries").run(), /only added to/);
   db.close();
 });

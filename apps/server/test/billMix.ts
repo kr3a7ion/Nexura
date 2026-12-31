@@ -9,7 +9,7 @@ import { Refused } from "./smallHotel.ts";
 
 const PRESSES = 120;
 /** How often each button is pressed. */
-const BUTTONS = { charge: 5, pay: 5, move: 8, company: 4, end: 1, post: 1, invoice: 1 };
+const BUTTONS = { charge: 5, pay: 5, move: 8, company: 4, end: 1, post: 1, invoice: 1, discount: 3, void: 3, rate: 2, refund: 4, decide: 7, handOver: 2 };
 type Button = keyof typeof BUTTONS;
 
 /** Random numbers that are the same on every run, so a failure can be repeated. */
@@ -31,9 +31,13 @@ const withVat = (lines: readonly BillLine[]) => sum(lines.map(({ amountKobo, vat
  */
 async function mix(seed: number): Promise<Set<string>> {
   const { below, pick } = seeded(seed);
-  const { server, owner, ownerId, night, plan, standard, stay, holdGroup, pickUp, showGroup, accountId, openAccount, postStay } = await openForBills(8_000_000);
+  const { server, owner, ownerId, night, plan, standard, stay, holdGroup, pickUp, showGroup, accountId, openAccount, postStay, hire } = await openForBills(8_000_000);
   const { db } = server;
-  const { run, read } = atDesk(db, ownerId);
+  // Two people, because nobody decides on their own request. The owner gave the other one a password more than a day ago.
+  const { personId: managerId } = await hire("MGT");
+  db.prepare("UPDATE password_givers SET at = 0").run();
+  const { run, read } = atDesk(db, managerId);
+  const { run: decide } = atDesk(db, ownerId);
   await owner.do("property.setNightPrices", { ratePlanId: plan, squares: [0, 1, 2, 5, 6].map((n) => ({ roomTypeId: standard, night: night(n) })), priceKobo: 333_300 + 100 * seed });
   const accounts = [accountId, await openAccount({ name: "Aso Ltd", creditLimitKobo: 1_000_000 })];
   const { groupId } = await holdGroup({ rooms: [{ roomTypeId: standard, rooms: 4 }] });
@@ -47,10 +51,26 @@ async function mix(seed: number): Promise<Set<string>> {
   const bookings: string[] = [];
   for (const n of [0, 0, 1, 1]) bookings.push((await stay({ arrival: night(n), nights: 2 })).bookingId);
   for (let n = 0; n < 4; n++) bookings.push((await pickUp(groupId, n)).bookingId);
+  const outcomes = new Set<string>();
   /** What each stay should cost, whoever pays, and the money handed over. */
   const costs = new Map(bookings.map((id) => [id, show(id).totalKobo as number]));
   let groupCosts = 0;
   let paid = 0;
+  let refunded = 0;
+  let handedOver = 0;
+  /** What each waiting request does to these sums. */
+  const waiting = new Map<string, () => () => void>();
+  /** `effect` looks at the bill just before the request is decided, and gives what it does if it is approved. */
+  function ask(name: string, input: object, effect: () => () => void): void {
+    const now = effect();
+    const { approvalId } = run(name, input);
+    if (approvalId === null) now();
+    else waiting.set(approvalId, effect);
+  }
+  const addCost = (bookingId: string | null, kobo: number) => {
+    if (bookingId === null) groupCosts += kobo;
+    else costs.set(bookingId, costs.get(bookingId)! + kobo);
+  };
 
   const press: Record<Button, () => void> = {
     charge() {
@@ -103,6 +123,52 @@ async function mix(seed: number): Promise<Set<string>> {
       // The first night by itself, and then the other.
       for (const n of [0, 1]) postStay(bookingId, addNights(arrival, n), addNights(arrival, n + 1));
     },
+    discount() {
+      const folioId = pick(allBills());
+      const amountKobo = 1 + below(pick([9_000, 200_000]));
+      const { bookingId } = billOf(folioId);
+      ask("finance.giveDiscount", { folioId, amountKobo, reason: "Loyal guest" }, () => () => addCost(bookingId, -amountKobo));
+    },
+    void() {
+      const folioId = pick(allBills());
+      const lines = billOf(folioId).lines.filter(({ counts, charge }) => counts && charge === "posted" && below(4) === 0);
+      if (lines.length === 0) return;
+      const input = { folioId, lineIds: lines.map(({ id }) => id), totalKobo: withVat(lines), reason: "Posted twice" };
+      ask("finance.voidCharge", input, () => () => lines.forEach((line) => addCost(line.bookingId, -withVat([line]))));
+    },
+    rate() {
+      const bookingId = pick(bookings);
+      const rateKobo = 300_000 + below(80_000);
+      const { totalKobo } = read("reservations.rateQuote", { bookingId, rateKobo }).quote;
+      ask("reservations.changeRate", { bookingId, rateKobo, totalKobo, reason: "Agreed by phone" }, () => {
+        const nights = allBills().flatMap((id) => billOf(id).lines).filter((line) => line.counts && line.kind === "room" && line.bookingId === bookingId);
+        return () => addCost(bookingId, totalKobo - withVat(nights));
+      });
+    },
+    refund() {
+      const owed = allBills().filter((id) => billOf(id)["dueKobo"] < 0);
+      if (owed.length === 0) return;
+      const folioId = pick(owed);
+      // Sometimes for more than there is.
+      const amountKobo = 1 + below(Math.ceil(-billOf(folioId)["dueKobo"] * 1.2));
+      ask("finance.askRefund", { folioId, amountKobo, reason: "Paid too much" }, () => () => { refunded += amountKobo; });
+    },
+    decide() {
+      const [approvalId, effect] = pick([...waiting]) ?? [];
+      if (!approvalId || !effect) return;
+      waiting.delete(approvalId);
+      const apply = effect();
+      const { status } = decide("approvals.approve", { approvalId });
+      if (status === "approved") apply();
+      else outcomes.add("decide too late");
+    },
+    handOver() {
+      const { items } = read("finance.refundsToPay", {});
+      if (items.length === 0) return;
+      const { id, method, amountKobo } = pick(items as { id: string; method: string; amountKobo: number }[]);
+      run("finance.markRefundPaid", { refundId: id, method });
+      handedOver += amountKobo;
+    },
     invoice() {
       const folioId = pick(allBills());
       run("finance.issueInvoice", { folioId, totalKobo: billOf(folioId)["toInvoiceKobo"] });
@@ -117,20 +183,26 @@ async function mix(seed: number): Promise<Set<string>> {
       assert.equal(vatKobo, sum(lines.map((line) => line.vatKobo)), number);
       assert.deepEqual([totalKobo, totalKobo], [netKobo + vatKobo, withVat(counting)], `${number}: what was moved away comes to nothing`);
       for (const line of counting) {
-        // A fee is told with its VAT, which is then taken out of it: rounded once, and so up to a kobo away.
+        // A fee and a discount are told with their VAT, which is then taken out of it: rounded once, and so up to a kobo away.
         const roundedAway = Math.abs(line.amountKobo + line.vatKobo - VAT(line.amountKobo));
-        assert.ok(roundedAway <= (line.kind.endsWith("fee") ? 1 : 0), `${number}: ${line.kind}`);
+        assert.ok(roundedAway <= (line.kind.endsWith("fee") || line.kind === "discount" ? 1 : 0), `${number}: ${line.kind}`);
       }
+      assert.ok(sum(lines.filter(({ charge, invoiceNumber }) => charge === "posted" && invoiceNumber === null).map((line) => withVat([line]))) >= 0, `${number}: never below zero`);
       assert.deepEqual([paidKobo, dueKobo], [sum(payments.map(({ amountKobo }: BillLine) => amountKobo)), totalKobo - paidKobo], number);
     }
     assert.equal(sum(bills.map((bill) => bill["totalKobo"])), sum([...costs.values()]) + groupCosts, "all bills are all stays and the group's own charges");
-    assert.equal(sum(bills.map((bill) => bill["paidKobo"])), paid, "all money is on a bill, once");
-    for (const [bookingId, cost] of costs) assert.equal(show(bookingId).totalKobo, cost, "what a stay costs does not depend on who pays");
+    assert.equal(sum(bills.map((bill) => bill["paidKobo"])), paid - refunded, "all money is on a bill, once, or was given back");
+    assert.deepEqual(db.prepare("SELECT coalesce(sum(amount_kobo), 0), coalesce(sum(amount_kobo) FILTER (WHERE paid_at IS NOT NULL), 0) FROM refunds").raw().get(), [refunded, handedOver]);
+    const [strangers] = db.prepare(`
+      SELECT count(*) FROM payment_allocations a WHERE refund_id IS NOT NULL
+        AND folio_id <> (SELECT folio_id FROM payment_allocations WHERE payment_id = a.payment_id ORDER BY rowid LIMIT 1)`).raw().get() as [number];
+    assert.equal(strangers, 0, "money goes back only from the bill that it was paid on");
+    const { items } = read("reservations.bookings", { from: night(0), nights: 14, limit: 200 });
+    assert.deepEqual(new Map(items.map(({ id, totalKobo }: { id: string; totalKobo: number }) => [id, totalKobo])), costs, "what a stay costs does not depend on who pays");
     const [received, count, last] = db.prepare("SELECT coalesce(sum(total_kobo), 0), count(*), coalesce(max(n), 0) FROM documents WHERE kind = 'receipt'").raw().get() as number[];
     assert.deepEqual([received, count], [paid, last], "a receipt for all money, and no number missing");
   }
 
-  const outcomes = new Set<string>();
   const buttons = Object.entries(BUTTONS).flatMap(([name, times]) => Array<Button>(times).fill(name as Button));
   mustBalance();
   for (let n = 0; n < PRESSES; n++) {
@@ -152,12 +224,14 @@ async function mix(seed: number): Promise<Set<string>> {
   return outcomes;
 }
 
-const done = new Set<string>();
-
-test.each([1, 2, 3, 4])("random charges, payments, moves, late fees and group bills always balance, mix %i", async (seed) => {
-  for (const outcome of await mix(seed)) done.add(outcome);
-}, 120_000);
-
-test("the mixes pressed every button with success", () => {
-  for (const name of Object.keys(BUTTONS)) assert.ok(done.has(`${name} done`), [...done].join());
-});
+/** The tests are in a few files, so that they run side by side. */
+export function testMixes(...seeds: readonly number[]): void {
+  const done = new Set<string>();
+  test.each(seeds)("random charges, payments, moves, late fees, corrections and group bills always balance, mix %i", async (seed) => {
+    for (const outcome of await mix(seed)) done.add(outcome);
+  });
+  test("the mixes pressed every button with success", () => {
+    for (const name of Object.keys(BUTTONS)) assert.ok(done.has(`${name} done`), [...done].join());
+    assert.ok(done.has("decide too late"));
+  });
+}

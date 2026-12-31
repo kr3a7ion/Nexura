@@ -9,12 +9,12 @@ import { billMoney, extrasOn, nightsOn, type Agreed, type BillMoney } from "./bi
 import { issue } from "./documents.ts";
 import { findFolio, payerOf, type Folio, type Writing } from "./folios.ts";
 
-/** Gives a part of a payment to a bill, or with less than zero takes it away again. */
-function allocate({ db, now, person, changed }: Writing, paymentId: string, folioId: string, amountKobo: Kobo): void {
+/** Gives a part of a payment to a bill, or with less than zero takes it away again, to another bill or as a refund. */
+export function allocate({ db, now, person, changed }: Writing, paymentId: string, folioId: string, amountKobo: Kobo, refundId: string | null = null): void {
   const id = crypto.randomUUIDv7();
-  db.prepare("INSERT INTO payment_allocations (id, payment_id, folio_id, amount_kobo, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?)")
-    .run(id, paymentId, folioId, amountKobo, now, person.personId);
-  const after = { paymentId, folioId, amountKobo };
+  db.prepare("INSERT INTO payment_allocations (id, payment_id, folio_id, amount_kobo, created_at, created_by, refund_id) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .run(id, paymentId, folioId, amountKobo, now, person.personId, refundId);
+  const after = { paymentId, folioId, amountKobo, refundId };
   changed({ topic: "bills", record: "paymentAllocation", id, version: 1, before: null, after, central: after });
 }
 

@@ -9,7 +9,7 @@ import { addNights } from "../../kernel/nights.ts";
 import { heldRooms } from "../../kernel/roomCount.ts";
 import { vatOn } from "../../kernel/tax.ts";
 import { answer } from "../../runner/reader.ts";
-import { billMoney, extrasOn, findFolio, foliosOf, groupFolioOf, payerNameOf, payerOf, paymentsOn, type Folio } from "../finance/public.ts";
+import { billMoney, extrasOn, findFolio, foliosOf, groupFolioOf, payerNameOf, payerOf, paymentsOn, quoteRate, type Folio } from "../finance/public.ts";
 import { nameKey, phonePart } from "../guests/public.ts";
 import { readHotel } from "../settings/public.ts";
 import { findBooking, summariesOf, summaryOf } from "./bookings.ts";
@@ -100,6 +100,9 @@ const endQuote = answer(contract.endQuote, ({ bookingId, kind }, { db, now }) =>
   return { quote: found?.status === "confirmed" ? endingFee(db, found, kind, now) : null };
 });
 
+const rateQuote = answer(contract.rateQuote, ({ bookingId, rateKobo }, { db }) => (
+  { quote: findBooking(db, bookingId) ? quoteRate(db, bookingId, rateKobo) : null }));
+
 const groups = answer(groupContract.groups, ({ from, limit, after }, { db, now }) => {
   const today = workingDay(db, now);
   const rows = db.prepare(`
@@ -149,4 +152,4 @@ const holds = answer(groupContract.holds, ({ from, nights }, { db }) => {
 
 const waitlist = answer(waitlistRead, (_query, { db, now }) => ({ items: listOf(db, workingDay(db, now)) }));
 
-export const reservationReaders = [bookings, search, booking, toAssign, endQuote, groups, group, groupQuote, holds, waitlist];
+export const reservationReaders = [bookings, search, booking, toAssign, endQuote, rateQuote, groups, group, groupQuote, holds, waitlist];

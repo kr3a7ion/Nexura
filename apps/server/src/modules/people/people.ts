@@ -78,6 +78,7 @@ export function addPerson(context: Changing, { name, username, role, passwordHas
     .run(id, name, jobTitle, department, role === "MGT" ? "Manager" : "Staff", now, createdBy, now);
   db.prepare("INSERT INTO users (person_id, username, password_hash, must_change, role, first_signed_in_at) VALUES (?, ?, ?, ?, ?, ?)")
     .run(id, username, passwordHash, mustChange ? 1 : 0, role, mustChange ? null : now);
+  rememberGiver(db, id, createdBy, now, true);
   report(context, id, 1, null, findPerson(db, id)!);
   return id;
 }
@@ -90,6 +91,27 @@ export function removePerson(context: Changing, id: string): void {
 
 export function setPassword(db: Db, id: string, passwordHash: string, mustChange: boolean): void {
   db.prepare("UPDATE users SET password_hash = ?, must_change = ? WHERE person_id = ?").run(passwordHash, mustChange ? 1 : 0, id);
+}
+
+/** Remembers who handed this person a password, or with null that nobody else can have it. */
+export function rememberGiver(db: Db, id: string, givenBy: string | null, at: number, isNew = false): void {
+  db.prepare("INSERT INTO password_givers (person_id, given_by, at, is_new) VALUES (?, ?, ?, ?)").run(id, givenBy, at, isNew ? 1 : 0);
+}
+
+/**
+ * Everyone who could be signed in as this person at that moment, themselves first of all: who made the account or gave its
+ * last password, and who could be signed in as those when they did it. Only the owner's reset code, or a password from
+ * somebody else, ends the second. With `since`, only through what happened after it.
+ */
+export function whoCouldBe(db: Db, personId: string, at: number, since = 0): Set<string> {
+  return new Set(db.prepare(`
+    WITH RECURSIVE who (id, before) AS (
+      SELECT @personId, (SELECT coalesce(max(n), 0) + 1 FROM password_givers WHERE at <= @at)
+      UNION
+      SELECT g.given_by, g.n FROM who w JOIN password_givers g ON g.person_id = w.id AND g.n < w.before
+      WHERE g.given_by IS NOT NULL AND g.at > @since
+        AND (g.is_new = 1 OR g.n = (SELECT max(n) FROM password_givers WHERE person_id = w.id AND n < w.before)))
+    SELECT id FROM who`).pluck().all({ personId, at, since }) as string[]);
 }
 
 /** Whoever has a reset code is the owner. */

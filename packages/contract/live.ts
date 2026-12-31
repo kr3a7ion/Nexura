@@ -17,6 +17,8 @@ export const TOPICS: Readonly<Record<string, Audience>> = {
     "dashboard-mgmt", "room-types", "rp-occupancy", "work-orders", "hk-board",
   ],
   guests: BOOKING_SCREENS,
+  // Requests and answers. The event has no names or amounts, and each person reads only what is for them.
+  approvals: "everyone",
   // Bills, payments, receipts and invoices, and the companies that pay later.
   bills: [...new Set([...BOOKING_SCREENS, ...BILL_SCREENS])],
 };

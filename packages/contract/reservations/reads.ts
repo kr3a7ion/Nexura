@@ -70,6 +70,14 @@ export const booking = read({
   }),
 });
 
+/** What all nights would come to at an agreed rate, with VAT. Null when there is no such booking. */
+export const rateQuote = read({
+  name: "reservations.rateQuote",
+  screens: BOOKING_SCREENS,
+  query: z.object({ bookingId: Id, rateKobo: z.coerce.number().int().positive().max(10_000_000_000) }),
+  result: z.object({ quote: z.object({ nights: z.int(), totalKobo: z.int() }).nullable() }),
+});
+
 /** Arrivals in these days that have no room yet. */
 export const toAssign = read({
   name: "reservations.toAssign",

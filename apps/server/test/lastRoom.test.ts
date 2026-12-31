@@ -42,9 +42,11 @@ test("of two programs that offer the last suite to two waiting guests, exactly o
   const wait = db.prepare(`
     INSERT INTO waitlist (id, number, name, phone, email, is_vip, room_type_id, arrival, departure, source, notes, position, created_at, created_by, updated_at)
     VALUES (@id, @id, 'W', '', '', 0, 'Suite', @from, @until, 'Phone', '', 1, 0, 'test', 0)`);
-  for (let n = 0; n < NIGHTS; n++) {
-    for (const desk of ["A", "B"]) wait.run({ id: `${desk}-${addNights(TODAY, n)}`, from: addNights(TODAY, n), until: addNights(TODAY, n + 1) });
-  }
+  db.transaction(() => {
+    for (let n = 0; n < NIGHTS; n++) {
+      for (const desk of ["A", "B"]) wait.run({ id: `${desk}-${addNights(TODAY, n)}`, from: addNights(TODAY, n), until: addNights(TODAY, n + 1) });
+    }
+  })();
   await race("offerLastRooms.ts", dataDir);
   assert.ok(countNights(db, TODAY, NIGHTS).every(({ held, free }) => held === 1 && free === 0));
   db.close();

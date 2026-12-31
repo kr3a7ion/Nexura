@@ -5,6 +5,7 @@ import { addKobo, formatNaira, subKobo, type Kobo } from "@hms/contract/money";
 import type { Context } from "../../runner/handler.ts";
 import { mustBeWithinCredit } from "./accounts.ts";
 import { billMoney, linesOf } from "./bill.ts";
+import { mustNotBeBelowZero } from "./corrections.ts";
 import { addEntry } from "./entries.ts";
 import { foliosOf, payerOf, type Folio } from "./folios.ts";
 import { movePayments } from "./payments.ts";
@@ -39,6 +40,8 @@ export function moveLines(
       addEntry(context, to.id, line, { movedFrom: line.id });
     }
   }
+  // Otherwise a discount could stay behind when what it was given for has gone.
+  for (const folio of [from, to]) mustNotBeBelowZero(context, folio);
   const overpaidKobo = Math.max(0, subKobo(0, billMoney(db, { folioId: from.id }).dueKobo));
   const paidKobo = movePayments(context, foliosOf(db, bookingId)[0], from, to, payerOf(from) === "guest" ? Math.min(overpaidKobo, totalKobo) : totalKobo);
   // Between two orders of one company its debt stays the same.

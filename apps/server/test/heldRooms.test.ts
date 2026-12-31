@@ -4,8 +4,7 @@ import { holdForOffer, releaseGroupRooms } from "../src/kernel/heldRooms.ts";
 import { addNights } from "../src/kernel/nights.ts";
 import { countNights } from "../src/kernel/roomCount.ts";
 import { dropNights } from "../src/kernel/roomNights.ts";
-import { addClosure } from "../src/modules/property/closures.ts";
-import { addRooms, contextOf, hold, holdGroup, newDatabase, Refused, TODAY } from "./smallHotel.ts";
+import { addRooms, closeRoom, contextOf, hold, holdGroup, newDatabase, Refused, TODAY } from "./smallHotel.ts";
 import { tempDir } from "./tempDir.ts";
 
 const night = (n: number) => addNights(TODAY, n);
@@ -74,7 +73,7 @@ test("a guest who stays longer than the group takes a held room on its nights on
 
 test("rooms are not promised twice, and the refusal says how many there are", () => {
   const { db, desk, count, refusal } = openWithTen();
-  addClosure(db, { roomId: "301", from: night(1), until: night(1), reason: "Paint" }, { personId: "test", now: 0, today: TODAY });
+  closeRoom(db, { roomId: "301", from: night(1), until: night(1), reason: "Paint" });
   holdGroup(desk, "g", "Deluxe", TODAY, 3, 6);
   assert.deepEqual(refusal(() => holdGroup(desk, "h", "Deluxe", TODAY, 2, 4)), ["NO_ROOM_LEFT", "Only 3 Deluxe rooms are free on 25 June."]);
   assert.deepEqual(count(1), [0, 6, 3], "nothing of the refused group stays");
@@ -82,7 +81,7 @@ test("rooms are not promised twice, and the refusal says how many there are", ()
   holdGroup(desk, "g", "Deluxe", TODAY, 2, 9);
   assert.deepEqual([count(0), count(1), count(2)], [[0, 9, 1], [0, 9, 0], [0, 0, 10]]);
   // A closed room that leaves the type short does not stop the group from asking for fewer.
-  addClosure(db, { roomId: "302", from: TODAY, until: night(4), reason: "Leak" }, { personId: "test", now: 0, today: TODAY });
+  closeRoom(db, { roomId: "302", from: TODAY, until: night(4), reason: "Leak" });
   assert.deepEqual(count(1), [0, 9, -1]);
   holdGroup(desk, "g", "Deluxe", TODAY, 2, 8);
   assert.deepEqual(count(1), [0, 8, 0]);

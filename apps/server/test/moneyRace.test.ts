@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "vitest";
 import { billMoney } from "../src/modules/finance/public.ts";
+import { atDesk } from "./desk.ts";
 import { addBookings, addRooms, newDatabase, TODAY } from "./smallHotel.ts";
 import { tempDir } from "./tempDir.ts";
 import { startDesk } from "./twoDesks.ts";
@@ -54,18 +55,54 @@ test("receipts and invoices from two programs have no number twice and none miss
 
 test("of two programs that use the last of a company's credit, exactly one does", async () => {
   const { db, both } = await openTwoDesks();
+  const addAccount = db.prepare(`
+    INSERT INTO accounts (id, number, name, name_key, contact, address, tin, credit_limit_kobo, created_at, created_by, updated_at)
+    VALUES (@id, @id, @id, @id, '', '', '', 1500, 0, 'test', 0)`);
+  const addFolio = db.prepare("INSERT INTO folios (id, number, booking_id, account_id, created_at) VALUES (@id, @id, @desk, @accountId, 0)");
+  db.transaction(() => {
+    for (let n = 0; n < ROUNDS; n++) {
+      addAccount.run({ id: `C${n}` });
+      for (const desk of DESKS) addFolio.run({ id: `${desk}${n}`, desk, accountId: `C${n}` });
+    }
+  })();
   const winners = new Set<number>();
   for (let n = 0; n < ROUNDS; n++) {
-    db.prepare(`
-      INSERT INTO accounts (id, number, name, name_key, contact, address, tin, credit_limit_kobo, created_at, created_by, updated_at)
-      VALUES (@id, @id, @id, @id, '', '', '', 1500, 0, 'test', 0)`).run({ id: `C${n}` });
-    for (const desk of DESKS) {
-      db.prepare("INSERT INTO folios (id, number, booking_id, account_id, created_at) VALUES (@id, @id, @desk, @accountId, 0)").run({ id: `${desk}${n}`, desk, accountId: `C${n}` });
-    }
     const answers = await both(n, "finance.postCharge", (desk) => ({ folioId: `${desk}${n}`, category: "Bar", description: "Beer", unitKobo: 1000, totalKobo: 1075 }));
     winners.add(answers.findIndex(({ dueKobo }) => dueKobo === 1075));
     assert.deepEqual(answers.map(({ refused }) => refused ?? "done").sort(), ["OVER_CREDIT_LIMIT", "done"], `round ${n}`);
     assert.equal(billMoney(db, { accountId: `C${n}` }).dueKobo, 1075);
+  }
+  assert.deepEqual([...winners].sort(), [0, 1], "each of them won sometimes");
+  db.close();
+});
+
+test("of two programs, one gives the last discount the desk may, one approves, and one hands the refund over", async () => {
+  const { db, both } = await openTwoDesks();
+  db.prepare("INSERT INTO staff (id, name, job_title, department, level, created_at, updated_at) VALUES ('clerk', 'Clerk', '', 'Front Desk', 'Staff', 0, 0)").run();
+  const clerk = atDesk(db, "clerk", "RSV");
+  const stays = Array.from({ length: ROUNDS / 2 }, (_, n) => `S${n}`);
+  addBookings(db, stays);
+  db.prepare("UPDATE bookings SET status = 'in house'").run();
+  db.prepare("INSERT INTO folios (id, number, booking_id, created_at) SELECT id, id, id, 0 FROM bookings WHERE id LIKE 'S%'").run();
+  const winners = new Set<number>();
+  /** Which desk did it. The other must be refused with this. */
+  const oneOf = async (n: number, name: string, input: object, refused: string) => {
+    const answers = await both(n, name, () => input);
+    assert.deepEqual(answers.map((each) => each.refused).sort(), [refused, undefined], `${name}, round ${n}`);
+    winners.add(answers.findIndex((each) => !each.refused));
+  };
+  for (const [n, id] of stays.entries()) {
+    clerk.run("finance.postCharge", { folioId: id, category: "Bar", description: "Wine", unitKobo: 2_000_000, totalKobo: 2_150_000 });
+    const discount = (amountKobo: number) => ({ folioId: id, amountKobo, reason: "Loyal guest" });
+    const given = await both(n, "finance.giveDiscount", () => discount(300_000));
+    assert.equal(given.filter(({ approvalId }) => approvalId === null).length, 1, "together they are above the limit");
+    // The same command, so it takes the place of the one that waits.
+    await oneOf(n, "approvals.approve", clerk.run("finance.giveDiscount", discount(1_000_000)), "ALREADY_DECIDED");
+    clerk.run("finance.takePayment", { folioId: id, payments: [{ amountKobo: 1_000_000, method: "cash" }], dueKobo: 850_000 });
+    await oneOf(n, "approvals.approve", clerk.run("finance.askRefund", { folioId: id, amountKobo: 150_000, reason: "Paid too much" }), "ALREADY_DECIDED");
+    const { refunds, dueKobo } = clerk.read("finance.bill", { folioId: id }).bill;
+    assert.deepEqual([refunds.length, dueKobo], [1, 0]);
+    await oneOf(n, "finance.markRefundPaid", { refundId: refunds[0].id, method: "cash" }, "ALREADY_PAID");
   }
   assert.deepEqual([...winners].sort(), [0, 1], "each of them won sometimes");
   db.close();

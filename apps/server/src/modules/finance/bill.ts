@@ -117,7 +117,7 @@ export function moneyOfStays(db: Db, bookingIds: readonly string[]): Map<string,
   return moneyOf;
 }
 
-/** Every line of a bill, what was charged first. `counts` is false for the two halves of a move. */
+/** Every line of a bill, what was charged first. `counts` is false for the two halves of a move or a void. */
 export function linesOf(db: Db, folioId: string): BillLine[] {
   const guest = db.prepare("SELECT b.number AS bookingNumber, g.name AS guestName FROM bookings b JOIN guests g ON g.id = b.guest_id WHERE b.id = ?");
   const nobody = { bookingNumber: null, guestName: null };
@@ -128,11 +128,11 @@ export function linesOf(db: Db, folioId: string): BillLine[] {
            coalesce(v.amount_kobo, 0) AS vatKobo, 'posted' AS charge, e.answers_id IS NULL AND a.id IS NULL AS counts,
            (SELECT f.number FROM folio_entries m JOIN folios f ON f.id = m.folio_id WHERE m.moved_from_id = e.id) AS movedTo,
            (SELECT d.number FROM invoice_entries i JOIN documents d ON d.id = i.invoice_id WHERE i.entry_id = e.id) AS invoiceNumber,
-           e.created_at AS at, s.name AS "by"
+           (SELECT reason FROM reductions WHERE entry_id = e.id) AS reason, e.created_at AS at, s.name AS "by"
     FROM folio_entries e JOIN staff s ON s.id = e.created_by
       LEFT JOIN folio_entries v ON v.of_entry_id = e.id LEFT JOIN folio_entries a ON a.answers_id = e.id
     WHERE e.folio_id = ? AND e.kind <> 'vat' ORDER BY e.rowid`).all(folioId) as (Omit<BillLine, "counts" | "bookingNumber" | "guestName"> & { counts: 0 | 1 })[];
   const planned = [...nightsOn(db, { folioId }), ...extrasOn(db, { folioId })].map(({ folioId: _, ...line }) => (
-    { ...line, category: "", charge: "planned" as const, counts: true, movedTo: null, invoiceNumber: null, at: null, by: null }));
+    { ...line, category: "", charge: "planned" as const, counts: true, movedTo: null, invoiceNumber: null, reason: null, at: null, by: null }));
   return [...posted.map((line) => withGuest({ ...line, counts: line.counts === 1 })), ...planned.map(withGuest)];
 }

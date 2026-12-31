@@ -89,6 +89,9 @@ export async function openHotel(parts: Parts = quickParts) {
     return { desk, personId: personId as string, username, password };
   }
 
+  /** Within a day of getting a password, an account counts as whoever gave it when something needs a second person. */
+  const aDayPasses = () => { server.db.prepare("UPDATE password_givers SET at = at - 86400000").run(); };
+
   const ownerId = (await owner.read("people/me")).body.personId as string;
-  return { server, owner, ownerId, resetCode: resetCode as string, hire };
+  return { server, owner, ownerId, resetCode: resetCode as string, hire, aDayPasses };
 }

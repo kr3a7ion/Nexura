@@ -6,8 +6,11 @@ import { reads } from "@hms/contract/reads";
 import { tidy } from "./jobs/tidy.ts";
 import type { JobHandlers } from "./jobs/worker.ts";
 import type { Db } from "./kernel/db.ts";
+import { approvalHandlers } from "./modules/approvals/commands/approvals.ts";
+import { approvalReaders } from "./modules/approvals/queries.ts";
 import { companyHandlers } from "./modules/finance/commands/accounts.ts";
 import { billHandlers } from "./modules/finance/commands/bills.ts";
+import { correctionHandlers, giveDiscount, voidCharge } from "./modules/finance/commands/corrections.ts";
 import { financeReaders } from "./modules/finance/queries.ts";
 import { guestHandlers } from "./modules/guests/commands/guests.ts";
 import { guestReaders } from "./modules/guests/queries.ts";
@@ -28,6 +31,7 @@ import { setTax } from "./modules/property/commands/tax.ts";
 import { propertyReaders } from "./modules/property/queries.ts";
 import { billingHandlers } from "./modules/reservations/commands/billing.ts";
 import { bookingHandlers } from "./modules/reservations/commands/bookings.ts";
+import { askRefund, changeRate } from "./modules/reservations/commands/corrections.ts";
 import { endingHandlers } from "./modules/reservations/commands/endings.ts";
 import { groupHandlers } from "./modules/reservations/commands/groups.ts";
 import { mergeGuests } from "./modules/reservations/commands/mergeGuests.ts";
@@ -79,12 +83,16 @@ export function createParts(passwords: Passwords = createPasswords(), wait: Wait
       ...billingHandlers,
       ...billHandlers,
       ...companyHandlers,
+      ...correctionHandlers,
+      changeRate,
+      askRefund,
+      ...approvalHandlers([giveDiscount, voidCharge, changeRate, askRefund]),
       ...waitlistHandlers,
       ...guestHandlers,
       mergeGuests,
     ],
     reads,
-    readers: [...setupReaders, ...peopleReaders, ...deviceReaders, ...settingsReaders, ...propertyReaders, ...reservationReaders, ...guestReaders, ...financeReaders],
+    readers: [...setupReaders, ...peopleReaders, ...deviceReaders, ...settingsReaders, ...propertyReaders, ...reservationReaders, ...guestReaders, ...financeReaders, ...approvalReaders],
     topics: TOPICS,
     jobs: { tidy, extendClosures, endHolds },
     heartbeatMs: 15_000,

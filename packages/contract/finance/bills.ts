@@ -12,8 +12,12 @@ export const CHARGE_CATEGORIES = ["Room", "Restaurant", "Bar", "Laundry", "Minib
 export const PAYERS = ["guest", "group", "company"] as const;
 
 /** `NOT_OPEN`: the booking or the group has ended. */
-const BILL_REFUSALS = { NO_SUCH_BILL: 404, NOT_OPEN: 409 } as const;
-const COMPANY_REFUSALS = { /** `details.leftKobo` is what the company may still owe more. */ OVER_CREDIT_LIMIT: 409 } as const;
+export const BILL_REFUSALS = { NO_SUCH_BILL: 404, NOT_OPEN: 409 } as const;
+export const COMPANY_REFUSALS = { /** `details.leftKobo` is what the company may still owe more. */ OVER_CREDIT_LIMIT: 409 } as const;
+export const NOT_BELOW_ZERO = {
+  /** What was taken off a bill would be more than what is charged on it and on no invoice. */
+  BELOW_ZERO: 409,
+} as const;
 
 /** A charge on a bill, with its VAT. A wrong one is not changed or deleted. */
 export const postCharge = command({
@@ -51,7 +55,7 @@ export const takePayment = command({
   refusals: { ...BILL_REFUSALS, NOT_YOURS: 403, /** `details.dueKobo` is what is left to pay now. */ BILL_CHANGED: 409, TOO_MUCH: 422 },
 });
 
-const Lines = z.array(z.string().min(1).max(100)).min(1, "Choose at least one line.").max(1000)
+export const Lines = z.array(z.string().min(1).max(100)).min(1, "Choose at least one line.").max(1000)
   .refine((ids) => new Set(ids).size === ids.length, "List each line once.");
 const Moving = {
   /** From finance.bill. */
@@ -67,6 +71,7 @@ const MOVED = {
 const MOVING_REFUSALS = {
   ...BILL_REFUSALS,
   ...COMPANY_REFUSALS,
+  ...NOT_BELOW_ZERO,
   /** The bill, or a line on it, is not for this guest. */
   NOT_THEIR_BILL: 409,
   /** Someone moved it, or it is on another bill. */
@@ -117,7 +122,7 @@ export const issueInvoice = command({
 const BillLine = z.object({
   /** For moveCharges. A grouped line on a screen sends the ids of all its lines. */
   id: z.string(),
-  kind: z.enum(["room", "extra", "charge", "cancellation fee", "no-show fee"]),
+  kind: z.enum(["room", "extra", "charge", "cancellation fee", "no-show fee", "discount"]),
   category: z.string(),
   description: z.string(),
   /** Whose stay it is for. Null for a group's own charge. */
@@ -131,11 +136,13 @@ const BillLine = z.object({
   vatKobo: z.int(),
   /** "planned": a night or an extra still to come. */
   charge: z.enum(["planned", "posted"]),
-  /** False for a line that was moved away, and for the one that took it off. Together they are zero. */
+  /** False for a line that was moved away or taken off, and for the one that did so. Together they are zero. */
   counts: z.boolean(),
   /** The bill it went to. */
   movedTo: z.string().nullable(),
   invoiceNumber: z.string().nullable(),
+  /** Why it takes something off the bill: of a discount, and of the line that voids another. */
+  reason: z.string().nullable(),
   /** Null while planned. */
   at: z.int().nullable(),
   by: z.string().nullable(),
@@ -167,6 +174,12 @@ export const bill = read({
         receiptId: z.string().nullable(), receiptNumber: z.string().nullable(),
         /** The guest paid it on their own bill, and it came along when lines were moved. */
         cameFrom: z.string().nullable(),
+      })),
+      /** Money to give back, which is off the bill since it was approved. */
+      refunds: z.array(z.object({
+        id: z.string(), number: z.string(), amountKobo: z.int(), method: z.enum(PAYMENT_METHODS), at: z.int(),
+        /** Null until it is handed over. */
+        paidAt: z.int().nullable(), paidBy: z.string().nullable(), reference: z.string(),
       })),
       invoices: z.array(z.object({ id: z.string(), number: z.string(), totalKobo: z.int(), at: z.int() })),
       /** What issueInvoice would come to now. */

@@ -7,7 +7,7 @@ import { addNights, nightsBetween, sayNight } from "../../../kernel/nights.ts";
 import { nextNumber } from "../../../kernel/numbers.ts";
 import { mustBeOnSale } from "../../../kernel/roomNights.ts";
 import { handle, type Context } from "../../../runner/handler.ts";
-import { groupFolioOf, openFolio, postedMoney } from "../../finance/public.ts";
+import { groupFolioOf, openFolio, overpaidOn } from "../../finance/public.ts";
 import { quoteStay, shortStayProblem } from "../../property/public.ts";
 import { changeGroup as change, getCurrentGroup, getOpenGroup, paidByGroup, priceOf, quoteInGroup, reportGroup, type Group } from "../groups.ts";
 import { mustBeSetUp, mustCost, placeBooking } from "../newBooking.ts";
@@ -111,7 +111,7 @@ const cancelGroup = handle(contract.cancelGroup, (input, context) => {
     releaseGroupRooms(db, group.id, now);
     db.prepare("UPDATE groups SET cancelled_at = ?, cancel_reason = ? WHERE id = ?").run(now, input.reason, group.id);
   });
-  return { version, owedBackKobo: Math.max(0, -postedMoney(db, { folioId: groupFolioOf(db, group.id).id }).dueKobo) };
+  return { version, owedBackKobo: overpaidOn(db, groupFolioOf(db, group.id).id) };
 });
 
 export const groupHandlers = [holdGroup, changeGroup, changeGroupRooms, pickUpGroupRoom, releaseGroup, cancelGroup];

@@ -1,5 +1,7 @@
 import { z } from "zod";
+import { Asked } from "../approvals/approvals.ts";
 import { command } from "../command.ts";
+import { COMPANY_REFUSALS, NOT_BELOW_ZERO } from "../finance/bills.ts";
 import { PaymentIn } from "../finance/payments.ts";
 import { GuestContact } from "../guests/guests.ts";
 import { ROOM_REFUSALS } from "../property/closures.ts";
@@ -102,6 +104,27 @@ export const changeDates = command({
   result: z.object({ version: z.int(), totalKobo: z.int() }),
   refusals: { ...OPEN_REFUSALS, ...PLACING, /** `details.totalKobo` is the price now. */ PRICE_CHANGED: 409,
     /** A company pays for an extra, and more nights of it are too much. */ OVER_CREDIT_LIMIT: 409,
+  },
+});
+
+/** The price of one night before VAT, that the desk and the guest agreed. */
+const AgreedRate = z.int().positive("Enter a rate above zero.").max(10_000_000_000);
+
+/** An agreed price for every night of a stay, higher or lower. It always needs a yes, and until then the old price holds. */
+export const changeRate = command({
+  name: "reservations.changeRate",
+  screens: ["new-reservation", "reservation-search", "arrivals", "check-in", "walk-in", "folio"],
+  input: z.strictObject({
+    bookingId: Id,
+    rateKobo: AgreedRate,
+    /** What all nights then come to with VAT, as told to who pays. reservations.rateQuote gives it. */
+    totalKobo: Kobo,
+    reason: z.string().trim().min(3, "Say why.").max(200),
+  }),
+  result: Asked,
+  refusals: {
+    NO_SUCH_BOOKING: 404, NOT_OPEN: 409, ...COMPANY_REFUSALS, ...NOT_BELOW_ZERO,
+    SAME_RATE: 422, /** `details.totalKobo` */ PRICE_CHANGED: 409, /** A night on it needs a credit note first. */ ON_AN_INVOICE: 409,
   },
 });
 

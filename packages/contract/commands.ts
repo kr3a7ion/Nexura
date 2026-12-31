@@ -1,6 +1,8 @@
+import { approve, askAgain, decline, setApprovers } from "./approvals/approvals.ts";
 import type { Command } from "./command.ts";
 import { changeAccount, openAccount } from "./finance/accounts.ts";
 import { billCompany, issueInvoice, moveCharges, postCharge, takePayment } from "./finance/bills.ts";
+import { askRefund, giveDiscount, markRefundPaid, voidCharge } from "./finance/corrections.ts";
 import { addGuest, addGuestNote, mergeGuests, updateGuest } from "./guests/guests.ts";
 import { registerDevice, removeDevice } from "./it/devices.ts";
 import {
@@ -15,7 +17,7 @@ import {
 import { addRooms, addRoomType, changeRoomType, removeRoom, removeRoomType, setRoomTypePrice } from "./property/roomTypes.ts";
 import { setTax } from "./property/tax.ts";
 import {
-  assignRoom, cancelBooking, changeBooking, changeDates, createBooking, markNoShow, swapRooms,
+  assignRoom, cancelBooking, changeBooking, changeDates, changeRate, createBooking, markNoShow, swapRooms,
 } from "./reservations/bookings.ts";
 import { cancelGroup, changeGroup, changeGroupRooms, holdGroup, pickUpGroupRoom, releaseGroup } from "./reservations/groups.ts";
 import {
@@ -36,9 +38,11 @@ export const commands: readonly Command[] = [
   addRoomType, changeRoomType, setRoomTypePrice, removeRoomType, addRooms, removeRoom,
   addRatePlan, changeRatePlan, setRatePlanPrice, removeRatePlan, setNightPrices, setNightRules,
   closeRoom, reopenRoom, setTax,
-  createBooking, changeBooking, changeDates, assignRoom, swapRooms, cancelBooking, markNoShow,
+  createBooking, changeBooking, changeDates, changeRate, assignRoom, swapRooms, cancelBooking, markNoShow,
   holdGroup, changeGroup, changeGroupRooms, pickUpGroupRoom, releaseGroup, cancelGroup,
   addToWaitlist, changeWaitlistEntry, moveOnWaitlist, noteWaitlistCall, removeFromWaitlist, offerRoom, endOffer, bookFromWaitlist,
   postCharge, takePayment, moveCharges, billCompany, issueInvoice, openAccount, changeAccount,
+  giveDiscount, voidCharge, askRefund, markRefundPaid,
+  approve, decline, askAgain, setApprovers,
   addGuest, updateGuest, addGuestNote, mergeGuests,
 ];

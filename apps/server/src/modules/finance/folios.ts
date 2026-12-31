@@ -5,7 +5,7 @@ import type { AppError } from "../../kernel/appError.ts";
 import type { Db } from "../../kernel/db.ts";
 import type { Context } from "../../runner/handler.ts";
 
-export type Writing = Pick<Context, "db" | "now" | "person" | "changed">;
+export type Writing = Pick<Context, "db" | "now" | "changed"> & { person: { personId: string } };
 
 export interface Folio {
   id: string;
