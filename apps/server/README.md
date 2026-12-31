@@ -64,7 +64,7 @@ From the top folder:
 | `src/modules/property` | Room types, rooms, prices, tax and closed rooms |
 | `src/modules/reservations` | Bookings, groups and the waiting list; `endHolds.ts` releases and passes on what is over |
 | `src/modules/guests` | Guest profiles |
-| `src/modules/finance` | The bill of a booking or a group: deposits and fees |
+| `src/modules/finance` | Bills of guests, groups and companies: charges, payments, receipts, invoices and company accounts. `entries.ts` is the only code that adds to a bill. |
 | `src/parts.ts` | The list of all commands, reads, jobs and topics the server is made of |
 | `packages/contract` | What the server and the screens share: commands, live events, errors, money, the product's name |
 

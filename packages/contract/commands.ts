@@ -1,4 +1,6 @@
 import type { Command } from "./command.ts";
+import { changeAccount, openAccount } from "./finance/accounts.ts";
+import { billCompany, issueInvoice, moveCharges, postCharge, takePayment } from "./finance/bills.ts";
 import { addGuest, addGuestNote, mergeGuests, updateGuest } from "./guests/guests.ts";
 import { registerDevice, removeDevice } from "./it/devices.ts";
 import {
@@ -15,7 +17,7 @@ import { setTax } from "./property/tax.ts";
 import {
   assignRoom, cancelBooking, changeBooking, changeDates, createBooking, markNoShow, swapRooms,
 } from "./reservations/bookings.ts";
-import { cancelGroup, changeGroup, changeGroupRooms, holdGroup, pickUpGroupRoom, releaseGroup, takeGroupPayment } from "./reservations/groups.ts";
+import { cancelGroup, changeGroup, changeGroupRooms, holdGroup, pickUpGroupRoom, releaseGroup } from "./reservations/groups.ts";
 import {
   addToWaitlist, bookFromWaitlist, changeWaitlistEntry, endOffer, moveOnWaitlist, noteWaitlistCall, offerRoom, removeFromWaitlist,
 } from "./reservations/waitlist.ts";
@@ -35,7 +37,8 @@ export const commands: readonly Command[] = [
   addRatePlan, changeRatePlan, setRatePlanPrice, removeRatePlan, setNightPrices, setNightRules,
   closeRoom, reopenRoom, setTax,
   createBooking, changeBooking, changeDates, assignRoom, swapRooms, cancelBooking, markNoShow,
-  holdGroup, changeGroup, changeGroupRooms, pickUpGroupRoom, releaseGroup, cancelGroup, takeGroupPayment,
+  holdGroup, changeGroup, changeGroupRooms, pickUpGroupRoom, releaseGroup, cancelGroup,
   addToWaitlist, changeWaitlistEntry, moveOnWaitlist, noteWaitlistCall, removeFromWaitlist, offerRoom, endOffer, bookFromWaitlist,
+  postCharge, takePayment, moveCharges, billCompany, issueInvoice, openAccount, changeAccount,
   addGuest, updateGuest, addGuestNote, mergeGuests,
 ];

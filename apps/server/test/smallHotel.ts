@@ -60,7 +60,8 @@ export function addBookings(db: Db, ids: readonly string[]): void {
   const add = db.prepare(`
     INSERT OR IGNORE INTO bookings (id, number, guest_id, status, room_type_id, rate_plan_id, arrival, departure, adults, children, source, eta, requests,
       created_at, created_by, updated_at) VALUES (@id, @id, 'test', 'confirmed', (SELECT min(id) FROM room_types), 'test', '2026-01-01', '2026-01-02', 1, 0, 'Phone', '', '', 0, 'test', 0)`);
-  for (const id of ids) add.run({ id });
+  // Saved together. One by one, each waits for the disk, which takes over a minute on a slow Windows computer.
+  db.transaction(() => ids.forEach((id) => add.run({ id })))();
 }
 
 /** Holds rooms of one type for a group, and makes the group if there is none with that id. */

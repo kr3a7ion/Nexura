@@ -9,7 +9,7 @@ import { nightsBetween } from "../../kernel/nights.ts";
 import { countNights } from "../../kernel/roomCount.ts";
 import type { Context } from "../../runner/handler.ts";
 import { saleProblem } from "../property/public.ts";
-import { withoutDetails } from "./privacy.ts";
+import { withoutDetails } from "../../kernel/privacy.ts";
 
 export interface Offer {
   id: string;

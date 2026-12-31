@@ -1,5 +1,5 @@
 // A booking, and its price.
-import { addKobo, mulKobo, type Kobo } from "@hms/contract/money";
+import type { Kobo } from "@hms/contract/money";
 import type { BOOKING_STATUSES, SOURCES } from "@hms/contract/reservations/fields";
 import type { BookingSummary } from "@hms/contract/reservations/reads";
 import type { Extra as ExtraForSale } from "@hms/contract/settings/hotel";
@@ -7,15 +7,16 @@ import type { AppError, Extra } from "../../kernel/appError.ts";
 import type { Db } from "../../kernel/db.ts";
 import type { Part } from "../../kernel/freeRooms.ts";
 import { addNights, nightsBetween } from "../../kernel/nights.ts";
-import { vatOn } from "../../kernel/tax.ts";
 import type { Context } from "../../runner/handler.ts";
-import { billOf } from "../finance/public.ts";
+import { moneyOfStays } from "../finance/public.ts";
 
 export interface Night {
   night: string;
   roomTypeId: string;
   roomId: string | null;
   rateKobo: Kobo;
+  /** The bill of the group or company that pays for it. Null: the guest's own. */
+  billFolioId: string | null;
   charge: "planned" | "posted";
 }
 
@@ -38,22 +39,24 @@ export interface Booking {
   requests: string;
   /** Not null: the dates were changed too late to cancel for free, and this first-night rate still counts for the fee. */
   lateRateKobo: Kobo | null;
+  /** The bill of the group or company that paid for the rooms then. The fee stays theirs. */
+  lateFolioId: string | null;
   /** Without the nights that were given back. */
   nights: Night[];
-  extras: ExtraForSale[];
+  extras: (ExtraForSale & Pick<Night, "billFolioId"> & { charge: Night["charge"] | "dropped" })[];
 }
 
 export function findBooking(db: Db, id: string): Booking | undefined {
   const row = db.prepare(`
     SELECT id, number, version, status, guest_id AS guestId, group_id AS groupId, room_type_id AS roomTypeId, rate_plan_id AS ratePlanId,
-           arrival, departure, adults, children, source, eta, requests, late_rate_kobo AS lateRateKobo
+           arrival, departure, adults, children, source, eta, requests, late_rate_kobo AS lateRateKobo, late_folio_id AS lateFolioId
     FROM bookings WHERE id = ?`).get(id) as Omit<Booking, "nights" | "extras"> | undefined;
   return row && {
     ...row,
     nights: db.prepare(`
-      SELECT night, room_type_id AS roomTypeId, room_id AS roomId, rate_kobo AS rateKobo, charge FROM room_nights
+      SELECT night, room_type_id AS roomTypeId, room_id AS roomId, rate_kobo AS rateKobo, bill_folio_id AS billFolioId, charge FROM room_nights
       WHERE booking_id = ? AND charge <> 'dropped' ORDER BY night`).all(id) as Night[],
-    extras: db.prepare("SELECT name, price_kobo AS priceKobo, per FROM booking_extras WHERE booking_id = ? ORDER BY position").all(id) as ExtraForSale[],
+    extras: db.prepare("SELECT name, price_kobo AS priceKobo, per, bill_folio_id AS billFolioId, charge FROM booking_extras WHERE booking_id = ? ORDER BY position").all(id) as Booking["extras"],
   };
 }
 
@@ -96,23 +99,6 @@ export function changeBooking(context: Pick<Context, "db" | "now" | "changed">, 
   return reportBooking(context, before.id, before);
 }
 
-/** An extra's price for the whole stay. Its tax is that of the day of arrival, when it goes on the bill. */
-export function extrasOf(db: Db, { extras, arrival, departure }: Pick<Booking, "extras" | "arrival" | "departure">) {
-  const nights = nightsBetween(arrival, departure).length;
-  return extras.map(({ name, priceKobo, per }) => {
-    const whole = per === "night" ? mulKobo(priceKobo, nights) : priceKobo;
-    return { name, priceKobo: whole, vatKobo: vatOn(db, whole, arrival) };
-  });
-}
-
-/** What is on the bill already, and what will come, with tax. */
-export function moneyOf(db: Db, booking: Booking): { totalKobo: Kobo; paidKobo: Kobo } {
-  const { postedKobo, paidKobo } = billOf(db, booking.id);
-  const toCome = booking.nights.filter(({ charge }) => charge === "planned").flatMap(({ night, rateKobo }) => [rateKobo, vatOn(db, rateKobo, night)]);
-  const extras = booking.status === "confirmed" ? extrasOf(db, booking).flatMap(({ priceKobo, vatKobo }) => [priceKobo, vatKobo]) : [];
-  return { totalKobo: addKobo(postedKobo, ...toCome, ...extras), paidKobo };
-}
-
 /** The rooms of a stay, one after another. */
 function roomsOf(db: Db, nights: readonly Night[]): Part[] {
   const numberOf = db.prepare("SELECT number FROM rooms WHERE id = ?").pluck();
@@ -126,16 +112,23 @@ function roomsOf(db: Db, nights: readonly Night[]): Part[] {
   return parts;
 }
 
-export function summaryOf(db: Db, booking: Booking): BookingSummary {
-  const { ratePlanId: _, nights, extras: __, lateRateKobo: ___, ...rest } = booking;
-  const guest = db.prepare("SELECT name AS guestName, is_vip AS isVip FROM guests WHERE id = ?").get(booking.guestId) as
-    { guestName: string; isVip: 0 | 1 };
-  return {
-    ...rest,
-    guestName: guest.guestName,
-    isVip: guest.isVip === 1,
-    nights: nightsBetween(booking.arrival, booking.departure).length,
-    rooms: roomsOf(db, nights),
-    ...moneyOf(db, booking),
-  };
+export function summariesOf(db: Db, bookings: readonly Booking[]): BookingSummary[] {
+  const guestOf = db.prepare("SELECT name AS guestName, is_vip AS isVip FROM guests WHERE id = ?");
+  const money = moneyOfStays(db, bookings.map(({ id }) => id));
+  return bookings.map(({ ratePlanId: _, nights, extras: __, lateRateKobo: ___, lateFolioId: ____, ...rest }) => {
+    const { guestName, isVip } = guestOf.get(rest.guestId) as { guestName: string; isVip: 0 | 1 };
+    const { totalKobo, paidKobo, dueKobo } = money.get(rest.id)!;
+    return {
+      ...rest,
+      guestName,
+      isVip: isVip === 1,
+      nights: nightsBetween(rest.arrival, rest.departure).length,
+      rooms: roomsOf(db, nights),
+      totalKobo,
+      paidKobo,
+      dueKobo,
+    };
+  });
 }
+
+export const summaryOf = (db: Db, booking: Booking): BookingSummary => summariesOf(db, [booking])[0]!;

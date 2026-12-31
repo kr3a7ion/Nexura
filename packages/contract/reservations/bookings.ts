@@ -100,7 +100,9 @@ export const changeDates = command({
     totalKobo: Kobo,
   }),
   result: z.object({ version: z.int(), totalKobo: z.int() }),
-  refusals: { ...OPEN_REFUSALS, ...PLACING, /** `details.totalKobo` is the price now. */ PRICE_CHANGED: 409 },
+  refusals: { ...OPEN_REFUSALS, ...PLACING, /** `details.totalKobo` is the price now. */ PRICE_CHANGED: 409,
+    /** A company pays for an extra, and more nights of it are too much. */ OVER_CREDIT_LIMIT: 409,
+  },
 });
 
 /** Gives a booking its room, or another one. */
@@ -127,16 +129,18 @@ const Ending = z.strictObject({
   reason: z.string().trim().min(3, "Say why.").max(200),
   /** What the guest was told the hotel keeps. reservations.endQuote gives it. */
   keptKobo: Kobo,
+  /** What the group or company that owes the fee was told goes on its bill. From endQuote too. */
+  billedKobo: Kobo.default(0),
 });
-const Ended = z.object({ keptKobo: z.int(), /** Stays on the bill until a refund is approved. */ owedBackKobo: z.int() });
+const Ended = z.object({ keptKobo: z.int(), billedKobo: z.int(), /** Stays on the bill until a refund is approved. */ owedBackKobo: z.int() });
 
-/** The fee is never above what was paid. */
+/** A guest pays a fee only from what was paid. A group or company that pays for the room is billed for all of it. */
 export const cancelBooking = command({
   name: "reservations.cancelBooking",
   screens: ["cancellation", "reservation-search", "arrivals"],
   input: Ending,
   result: Ended,
-  refusals: { NO_SUCH_BOOKING: 404, NOT_OPEN: 409, /** `details.keptKobo` is what it would be now. */ FEE_CHANGED: 409 },
+  refusals: { NO_SUCH_BOOKING: 404, NOT_OPEN: 409, /** `details` has what `keptKobo` and `billedKobo` would be now. */ FEE_CHANGED: 409 },
 });
 
 export const markNoShow = command({

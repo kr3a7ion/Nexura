@@ -6,6 +6,9 @@ import { reads } from "@hms/contract/reads";
 import { tidy } from "./jobs/tidy.ts";
 import type { JobHandlers } from "./jobs/worker.ts";
 import type { Db } from "./kernel/db.ts";
+import { companyHandlers } from "./modules/finance/commands/accounts.ts";
+import { billHandlers } from "./modules/finance/commands/bills.ts";
+import { financeReaders } from "./modules/finance/queries.ts";
 import { guestHandlers } from "./modules/guests/commands/guests.ts";
 import { guestReaders } from "./modules/guests/queries.ts";
 import { deviceHandlers, deviceReaders } from "./modules/it/devices.ts";
@@ -23,6 +26,7 @@ import { rateHandlers } from "./modules/property/commands/rates.ts";
 import { roomTypeHandlers } from "./modules/property/commands/roomTypes.ts";
 import { setTax } from "./modules/property/commands/tax.ts";
 import { propertyReaders } from "./modules/property/queries.ts";
+import { billingHandlers } from "./modules/reservations/commands/billing.ts";
 import { bookingHandlers } from "./modules/reservations/commands/bookings.ts";
 import { endingHandlers } from "./modules/reservations/commands/endings.ts";
 import { groupHandlers } from "./modules/reservations/commands/groups.ts";
@@ -72,12 +76,15 @@ export function createParts(passwords: Passwords = createPasswords(), wait: Wait
       ...bookingHandlers,
       ...endingHandlers,
       ...groupHandlers,
+      ...billingHandlers,
+      ...billHandlers,
+      ...companyHandlers,
       ...waitlistHandlers,
       ...guestHandlers,
       mergeGuests,
     ],
     reads,
-    readers: [...setupReaders, ...peopleReaders, ...deviceReaders, ...settingsReaders, ...propertyReaders, ...reservationReaders, ...guestReaders],
+    readers: [...setupReaders, ...peopleReaders, ...deviceReaders, ...settingsReaders, ...propertyReaders, ...reservationReaders, ...guestReaders, ...financeReaders],
     topics: TOPICS,
     jobs: { tidy, extendClosures, endHolds },
     heartbeatMs: 15_000,

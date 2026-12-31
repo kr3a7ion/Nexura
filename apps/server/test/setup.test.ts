@@ -109,10 +109,15 @@ test("of twenty people who claim a new server at once, one becomes its owner", a
 test("the first step cannot be done again, sent again, or done after a restart", async () => {
   const server = await startTestServer(tempDir(), quickParts);
   const claim = (input: object, key: string) => new Browser(server).send("setup.createOwner", input, { "idempotency-key": key });
-  assert.equal((await claim(OWNER, "first-press")).status, 200);
+  const { resetCode } = (await claim(OWNER, "first-press")).body;
+  assert.match(resetCode, /^[A-Z2-9]{4}-[A-Z2-9]{4}/);
   const again = await claim(OWNER, "first-press");
   assert.equal(again.body.error.code, "ALREADY_DONE");
-  assert.doesNotMatch(JSON.stringify(again.body), /[A-Z2-9]{4}-[A-Z2-9]{4}/);
+  // Neither the first code nor another one. The request id is left out, because its digits can look like a code.
+  const { requestId, ...error } = again.body.error;
+  assert.deepEqual([Object.keys(again.body), typeof requestId], [["error"], "string"]);
+  assert.doesNotMatch(JSON.stringify(error), /[A-Z2-9]{4}-[A-Z2-9]{4}/);
+  assert.ok(!JSON.stringify(again.body).includes(resetCode));
   assert.equal((await claim({ ...OWNER, username: "thief" }, "second-press")).body.error.code, "ALREADY_SET_UP");
   await server.stop();
   const restarted = await startTestServer(server.dataDir, quickParts);

@@ -11,5 +11,7 @@ export function openDatabase(file: string): Db {
   // mode, and then a power cut can lose work a screen has already called done.
   db.pragma("synchronous = FULL");
   db.pragma("foreign_keys = ON");
+  // Without this, INSERT OR REPLACE deletes a row of the ledger or the audit log, and no trigger stops it.
+  db.pragma("recursive_triggers = ON");
   return db;
 }

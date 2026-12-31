@@ -7,9 +7,9 @@ import { addNights, nightsBetween, sayNight } from "../../../kernel/nights.ts";
 import { nextNumber } from "../../../kernel/numbers.ts";
 import { mustBeOnSale } from "../../../kernel/roomNights.ts";
 import { handle, type Context } from "../../../runner/handler.ts";
-import { billOf, folioOf, openFolio, takePayment } from "../../finance/public.ts";
+import { groupFolioOf, openFolio, postedMoney } from "../../finance/public.ts";
 import { quoteStay, shortStayProblem } from "../../property/public.ts";
-import { changeGroup as change, getCurrentGroup, getOpenGroup, priceOf, quoteInGroup, reportGroup, type Group } from "../groups.ts";
+import { changeGroup as change, getCurrentGroup, getOpenGroup, paidByGroup, priceOf, quoteInGroup, reportGroup, type Group } from "../groups.ts";
 import { mustBeSetUp, mustCost, placeBooking } from "../newBooking.ts";
 
 type Block = Pick<z.output<typeof contract.holdGroup.input>, "arrival" | "nights" | "ratePlanId" | "rooms" | "cutoff" | "totalKobo">;
@@ -29,7 +29,8 @@ function priceBlock(context: Holding, block: Block, before: Group | null): Group
   const priced = rooms.flatMap(({ roomTypeId, rooms: held }) => {
     const agreed = new Map(before?.ratePlanId === ratePlanId
       ? before.rooms.filter((each) => each.roomTypeId === roomTypeId && each.releasedAt === null).map((each) => [each.night, each]) : []);
-    const kept = all.filter((night) => (agreed.get(night)?.held ?? 0) >= held);
+    // More rooms on a night still held join at its agreed price (section 5.4).
+    const kept = all.filter((night) => agreed.has(night));
     const quote = kept.length < all.length ? quoteStay(db, { ratePlanId, roomTypeId, from: arrival, nights }, kept) : null;
     // Otherwise a group could hold three nights, and then keep one.
     const problem = quote?.problem ?? (isShorter ? shortStayProblem(db, roomTypeId, kept, nights) : null);
@@ -55,7 +56,7 @@ const holdGroup = handle(contract.holdGroup, (input, context) => {
             @arrival, @departure, @ratePlanId, @cutoff, @now, @by, @now)`)
     .run({ ...group, id, number, departure: addNights(group.arrival, nights), now, by: person.personId });
   holdForGroup(holding, id, rooms);
-  openFolio(context, { groupId: id }, `FO-${number}`);
+  openFolio(context, { groupId: id, number: `FO-${number}` });
   reportGroup(context, id, null);
   return { groupId: id, number };
 });
@@ -87,7 +88,9 @@ const changeGroupRooms = handle(contract.changeGroupRooms, (input, context) => {
 const pickUpGroupRoom = handle(contract.pickUpGroupRoom, ({ groupId, ...input }, context) => {
   const { ratePlanId } = getOpenGroup(context, groupId);
   const { roomTypeId, arrival, nights } = input;
-  return placeBooking(context, { ...input, ratePlanId }, quoteInGroup(context.db, groupId, { ratePlanId, roomTypeId, from: arrival, nights }), groupId);
+  const quote = quoteInGroup(context.db, groupId, { ratePlanId, roomTypeId, from: arrival, nights });
+  const paidNights = paidByGroup(context.db, groupId, roomTypeId, nightsBetween(arrival, addNights(arrival, nights)));
+  return placeBooking(context, { ...input, ratePlanId }, quote, { id: groupId, paidNights });
 });
 
 const releaseGroup = handle(contract.releaseGroup, (input, context) => {
@@ -108,14 +111,7 @@ const cancelGroup = handle(contract.cancelGroup, (input, context) => {
     releaseGroupRooms(db, group.id, now);
     db.prepare("UPDATE groups SET cancelled_at = ?, cancel_reason = ? WHERE id = ?").run(now, input.reason, group.id);
   });
-  return { version, owedBackKobo: billOf(db, group.id).paidKobo };
+  return { version, owedBackKobo: Math.max(0, -postedMoney(db, { folioId: groupFolioOf(db, group.id).id }).dueKobo) };
 });
 
-const takeGroupPayment = handle(contract.takeGroupPayment, ({ groupId, payment }, context) => {
-  const { db } = context;
-  getOpenGroup(context, groupId);
-  takePayment(context, folioOf(db, groupId).id, payment);
-  return { paidKobo: billOf(db, groupId).paidKobo };
-});
-
-export const groupHandlers = [holdGroup, changeGroup, changeGroupRooms, pickUpGroupRoom, releaseGroup, cancelGroup, takeGroupPayment];
+export const groupHandlers = [holdGroup, changeGroup, changeGroupRooms, pickUpGroupRoom, releaseGroup, cancelGroup];

@@ -11,11 +11,11 @@ import { addNights, sayNight } from "../../kernel/nights.ts";
 import { nextNumber } from "../../kernel/numbers.ts";
 import { holdNights } from "../../kernel/roomNights.ts";
 import type { Context } from "../../runner/handler.ts";
-import { openFolio, takePayment } from "../finance/public.ts";
+import { billMoney, groupFolioOf, openFolio, takePayment } from "../finance/public.ts";
 import { recordGuest } from "../guests/public.ts";
 import { findType, type Quote } from "../property/public.ts";
 import { readHotel } from "../settings/public.ts";
-import { moneyOf, reportBooking } from "./bookings.ts";
+import { reportBooking } from "./bookings.ts";
 
 type Refusing<Code extends string> = { db: Db; refuse(code: Code, message: string, extra?: Extra): AppError };
 
@@ -56,8 +56,9 @@ export function roomFinder({ db, refuse }: Refusing<"NO_SUCH_ROOM" | "WRONG_ROOM
 /**
  * Makes a booking with its nights, bill and deposit. Whichever screen it comes from, it goes through here, so
  * the price told, the number of guests, the profile and the rooms are always checked the same way.
+ * `paidNights` are the nights that go on the bill of the group it belongs to.
  */
-export function placeBooking(context: Context<typeof NEW_BOOKING_REFUSALS>, input: z.output<typeof NewBooking>, quote: Quote, groupId: string | null) {
+export function placeBooking(context: Context<typeof NEW_BOOKING_REFUSALS>, input: z.output<typeof NewBooking>, quote: Quote, group: { id: string; paidNights: readonly string[] } | null) {
   const { db, now, person, refuse } = context;
   const { roomTypeId, ratePlanId, arrival, rooms, adults, children, source, eta, requests, deposit } = input;
   const hotel = mustBeSetUp(context);
@@ -79,20 +80,24 @@ export function placeBooking(context: Context<typeof NEW_BOOKING_REFUSALS>, inpu
                           created_at, created_by, updated_at)
     VALUES (@id, @number, @guestId, @groupId, 'confirmed', @roomTypeId, @ratePlanId, @arrival, @departure, @adults, @children, @source, @eta, @requests,
             @now, @by, @now)`)
-    .run({ id, number: `BK-${n}`, guestId, groupId, roomTypeId, ratePlanId, arrival, departure, adults, children, source, eta, requests, now, by: person.personId });
+    .run({ id, number: `BK-${n}`, guestId, groupId: group?.id ?? null, roomTypeId, ratePlanId, arrival, departure, adults, children, source, eta, requests, now, by: person.personId });
+  const groupFolioId = group && groupFolioOf(db, group.id).id;
   holdNights({ db, today: workingDay(db, now), refuse }, {
     bookingId: id, roomTypeId,
-    nights: quote.nights.map(({ night, rateKobo }) => ({ night, rateKobo, roomId: rooms.length > 0 ? roomOn(night) : null })),
+    nights: quote.nights.map(({ night, rateKobo }) => ({
+      night, rateKobo, roomId: rooms.length > 0 ? roomOn(night) : null, billFolioId: group?.paidNights.includes(night) ? groupFolioId : null,
+    })),
   });
   const addExtra = db.prepare("INSERT INTO booking_extras (booking_id, position, name, price_kobo, per) VALUES (?, ?, ?, ?, ?)");
   extras.forEach(({ name, priceKobo, per }, i) => addExtra.run(id, i, name, priceKobo, per));
 
-  const folioId = openFolio(context, { bookingId: id }, `FO-${n}`);
-  const { totalKobo } = moneyOf(db, reportBooking(context, id, null));
-  mustCost(context, totalKobo, input.totalKobo);
+  const folio = openFolio(context, { bookingId: id, number: `FO-${n}` });
+  reportBooking(context, id, null);
+  mustCost(context, billMoney(db, { bookingId: id }).totalKobo, input.totalKobo);
   if (deposit) {
-    if (deposit.amountKobo > totalKobo) throw refuse("DEPOSIT_TOO_HIGH", `Enter up to ${formatNaira(totalKobo)}, the whole stay.`, { field: "deposit.amountKobo" });
-    takePayment(context, folioId, deposit);
+    const { dueKobo } = billMoney(db, { folioId: folio.id });
+    if (deposit.amountKobo > dueKobo) throw refuse("DEPOSIT_TOO_HIGH", `Enter up to ${formatNaira(dueKobo)}, all that is on the guest's own bill.`, { field: "deposit.amountKobo" });
+    takePayment(context, folio, [deposit]);
   }
   return { bookingId: id, number: `BK-${n}`, guestId };
 }

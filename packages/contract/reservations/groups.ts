@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { command } from "../command.ts";
 import { Email, Phone } from "../contact.ts";
-import { PAYMENT_METHODS, PaymentIn } from "../finance/payments.ts";
+import { PAYMENT_METHODS } from "../finance/payments.ts";
 import { Id, Night, NIGHTS_AHEAD } from "../property/fields.ts";
 import { PAGE, pageOf, read } from "../read.ts";
 import { Booked, NEW_BOOKING_REFUSALS, NewBooking } from "./bookings.ts";
@@ -24,7 +24,7 @@ const Details = z.strictObject({
   notes: z.string().trim().max(1000).default(""),
   stage: z.enum(GROUP_STAGES).default("tentative"),
   contract: z.enum(CONTRACTS).default("none"),
-  /** Whose bill the rooms go on. */
+  /** Whose bill the held rooms go on, for guests booked from now on. finance.moveCharges moves the others. */
   roomsPaidBy: z.enum(ROOM_PAYERS).default("group"),
   /** The share of the rooms' price asked for up front. */
   depositPct: z.int().min(0).max(100).default(30),
@@ -117,17 +117,8 @@ export const cancelGroup = command({
   name: "reservations.cancelGroup",
   screens: ["group-bookings"],
   input: z.strictObject({ ...which, reason: z.string().trim().min(3, "Say why.").max(200) }),
-  result: z.object({ version: z.int(), /** Stays on the group's bill until a refund is approved. */ owedBackKobo: z.int() }),
+  result: z.object({ version: z.int(), /** Paid, less what is on the bill. It stays there until a refund is approved. */ owedBackKobo: z.int() }),
   refusals: { ...GROUP_REFUSALS, HAS_BOOKINGS: 409 },
-});
-
-/** The deposit, or any other money the organizer hands over. */
-export const takeGroupPayment = command({
-  name: "reservations.takeGroupPayment",
-  screens: ["group-bookings"],
-  input: z.strictObject({ groupId: Id, payment: PaymentIn }),
-  result: z.object({ paidKobo: z.int() }),
-  refusals: { NO_SUCH_GROUP: 404, NOT_OPEN: 409 },
 });
 
 export const GroupSummary = Details.extend({
@@ -137,7 +128,8 @@ export const GroupSummary = Details.extend({
   rooms: z.array(z.object({ roomTypeId: z.string(), rooms: z.int() })),
   /** Since when the rooms nobody took are on sale. Null while they are held. */
   releasedAt: z.int().nullable(),
-  folioNumber: z.string(),
+  /** Its bill: finance.bill shows it. */
+  folioId: z.string(), folioNumber: z.string(),
   /** All the rooms that were promised, with tax. */
   totalKobo: z.int(),
   paidKobo: z.int(),
