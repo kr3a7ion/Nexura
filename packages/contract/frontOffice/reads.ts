@@ -27,7 +27,7 @@ export const ROOM_STATES = ["occupied", "closed", "arriving", "inspected", "clea
 
 export const rooms = read({
   name: "frontOffice.rooms",
-  screens: [...BOOKING_SCREENS, "dashboard-mgmt", "availability-board", "hk-board", "hk-inspection", "work-orders"],
+  screens: [...BOOKING_SCREENS, "dashboard-mgmt", "availability-board", "work-orders"],
   query: NOTHING,
   result: z.object({
     items: z.array(z.object({

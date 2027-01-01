@@ -4,6 +4,7 @@ import { checkOutDay, workingDay } from "../../../kernel/businessDate.ts";
 import { addNights, sayNight } from "../../../kernel/nights.ts";
 import { hitsOf } from "../../../kernel/roomNights.ts";
 import { handle } from "../../../runner/handler.ts";
+import { makeDirty } from "../../housekeeping/public.ts";
 import { addClosure, dropClosedNights, type Closure } from "../closures.ts";
 
 const closeRoom = handle(contract.closeRoom, (closure, { db, now, person, changed, refuse }) => {
@@ -31,13 +32,16 @@ const closeRoom = handle(contract.closeRoom, (closure, { db, now, person, change
   return { closureId, hits: hitsOf(db, closureId, today) };
 });
 
-const reopenRoom = handle(contract.reopenRoom, ({ closureId }, { db, now, person, changed, refuse }) => {
+const reopenRoom = handle(contract.reopenRoom, ({ closureId }, context) => {
+  const { db, now, person, changed, refuse } = context;
   const closure = db.prepare(`
     UPDATE room_closures SET reopened_at = ?, reopened_by = ? WHERE id = ? AND reopened_at IS NULL
     RETURNING room_id AS roomId, from_night AS "from", until_night AS until, reason`).get(now, person.personId, closureId) as Closure | undefined;
   if (!closure) throw refuse("NO_SUCH_CLOSURE", "That room was already reopened.");
   const today = workingDay(db, now);
   dropClosedNights(db, closureId, today);
+  // Nobody works in a room and leaves it clean. A closure that had not begun changed nothing.
+  if (closure.from <= today) makeDirty(context, closure.roomId, "It was closed: clean it before a guest gets it");
   changed({ topic: "nights", record: "roomClosure", id: closureId, version: 2, before: closure, after: null, central: closure });
   return { isOpen: !db.prepare("SELECT 1 FROM closed_nights WHERE room_id = ? AND night = ?").get(closure.roomId, today) };
 });

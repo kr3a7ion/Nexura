@@ -27,6 +27,7 @@
     "./frontOffice/stays": "./frontOffice/stays.ts",
     "./guests/guests": "./guests/guests.ts",
     "./housekeeping/cleaning": "./housekeeping/cleaning.ts",
+    "./housekeeping/doNotDisturb": "./housekeeping/doNotDisturb.ts",
     "./it/backups": "./it/backups.ts",
     "./it/clock": "./it/clock.ts",
     "./it/devices": "./it/devices.ts",

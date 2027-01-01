@@ -10,7 +10,7 @@ const SHOWN = `
   SELECT p.id, p.number, p.kind, p.status, p.department, p.folio_id AS folioId, f.number AS folioNumber, coalesce(a.name, r.name, g.name) AS payerName,
          p.amount_kobo AS amountKobo, p.detail, p.reason, s.name AS askedBy, s.left_on AS askerLeftOn, p.asked_at AS askedAt, d.name AS decidedBy, p.decided_at AS decidedAt, p.note,
          p.asked_by AS askedById
-  FROM approvals p JOIN folios f ON f.id = p.folio_id JOIN staff s ON s.id = p.asked_by LEFT JOIN staff d ON d.id = p.decided_by
+  FROM approvals p LEFT JOIN folios f ON f.id = p.folio_id JOIN staff s ON s.id = p.asked_by LEFT JOIN staff d ON d.id = p.decided_by
     LEFT JOIN accounts a ON a.id = f.account_id LEFT JOIN groups r ON r.id = f.group_id LEFT JOIN bookings b ON b.id = f.booking_id LEFT JOIN guests g ON g.id = b.guest_id`;
 
 const waiting = answer(contract.waiting, (_query, { db, now, person }) => {

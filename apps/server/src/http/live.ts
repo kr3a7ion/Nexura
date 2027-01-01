@@ -1,5 +1,5 @@
 import type { Audience } from "@hms/contract/command";
-import type { LiveChange } from "@hms/contract/live";
+import { TOPICS_WITHOUT_ID, type LiveChange } from "@hms/contract/live";
 import type { Request, RequestHandler, Response } from "express";
 import type { Logger } from "pino";
 import { AppError } from "../kernel/appError.ts";
@@ -34,7 +34,8 @@ interface Listener {
   id: string;
   /** What a person can open now. */
   access: string;
-  hears(event: LiveChange): boolean;
+  /** What of it they are told, or null. */
+  hears(event: LiveChange): LiveChange | null;
 }
 
 interface Stream {
@@ -66,13 +67,17 @@ export function createLive({ db, log, epoch, access, topics, heartbeatMs }: Live
     return {
       id: personId,
       access: JSON.stringify([role, level, ...screens]),
-      hears: ({ topic }) => Object.hasOwn(topics, topic) && mayOpen(person, topics[topic]),
+      hears(event) {
+        const opens = (audiences: typeof topics) => Object.hasOwn(audiences, event.topic) && mayOpen(person, audiences[event.topic]);
+        if (opens(topics)) return event;
+        return opens(TOPICS_WITHOUT_ID) ? { ...event, id: "" } : null;
+      },
     };
   }
 
   function findTablet(req: Request): Listener | null {
     const tablet = access.tabletOf(req);
-    return tablet && { id: tablet.tabletId, access: "", hears: ({ topic, id }) => topic === "signing" && id === tablet.deskId };
+    return tablet && { id: tablet.tabletId, access: "", hears: (event) => (event.topic === "signing" && event.id === tablet.deskId ? event : null) };
   }
 
   /** Where a screen left off, or null when it cannot simply go on from there. */
@@ -100,8 +105,9 @@ export function createLive({ db, log, epoch, access, topics, heartbeatMs }: Live
       if (events.length === 0) return;
       for (const event of events) {
         stream.seq = event.seq;
-        if (!listener.hears(event)) continue;
-        res.write(`id: ${epoch}:${event.seq}\nevent: change\ndata: ${JSON.stringify(event)}\n\n`);
+        const heard = listener.hears(event);
+        if (!heard) continue;
+        res.write(`id: ${epoch}:${event.seq}\nevent: change\ndata: ${JSON.stringify(heard)}\n\n`);
       }
     }
   }

@@ -28,6 +28,9 @@ import { frontOfficeReaders } from "./modules/frontOffice/queries.ts";
 import { guestHandlers } from "./modules/guests/commands/guests.ts";
 import { guestReaders } from "./modules/guests/queries.ts";
 import { cleaningHandlers } from "./modules/housekeeping/commands/cleaning.ts";
+import { askToEnter, doNotDisturbHandlers } from "./modules/housekeeping/commands/doNotDisturb.ts";
+import { housekeepingReaders } from "./modules/housekeeping/queries.ts";
+import { watchGuests } from "./modules/housekeeping/watchGuests.ts";
 import { clockReaders, confirmClock } from "./modules/it/clock.ts";
 import { deviceHandlers, deviceReaders } from "./modules/it/devices.ts";
 import { createAccess } from "./modules/people/access.ts";
@@ -115,6 +118,7 @@ export function createParts(passwords: Passwords = createPasswords(), wait: Wait
       ...leavingHandlers,
       ...keyHandlers,
       ...cleaningHandlers,
+      ...doNotDisturbHandlers,
       ...billingHandlers,
       ...billHandlers,
       ...companyHandlers,
@@ -123,15 +127,15 @@ export function createParts(passwords: Passwords = createPasswords(), wait: Wait
       ...journalHandlers,
       changeRate,
       askRefund,
-      ...approvalHandlers([giveDiscount, voidCharge, writeOff, recordWithheld, takeBackWithheld, changeRate, askRefund]),
+      ...approvalHandlers([giveDiscount, voidCharge, writeOff, recordWithheld, takeBackWithheld, changeRate, askRefund, askToEnter]),
       ...waitlistHandlers,
       ...guestHandlers,
       mergeGuests,
     ],
     reads,
-    readers: [...setupReaders, ...peopleReaders, ...deviceReaders, ...clockReaders, ...backupReaders, ...settingsReaders, ...propertyReaders, ...reservationReaders, ...frontOfficeReaders, ...keyReaders, ...signingReaders, ...guestReaders, ...financeReaders, ...approvalReaders],
+    readers: [...setupReaders, ...peopleReaders, ...deviceReaders, ...clockReaders, ...backupReaders, ...settingsReaders, ...propertyReaders, ...reservationReaders, ...frontOfficeReaders, ...keyReaders, ...housekeepingReaders, ...signingReaders, ...guestReaders, ...financeReaders, ...approvalReaders],
     topics: TOPICS,
-    jobs: { tidy, extendClosures, endHolds, endSigning, tellLock: tellLock(lock) },
+    jobs: { tidy, extendClosures, endHolds, endSigning, watchGuests, tellLock: tellLock(lock) },
     heartbeatMs: 15_000,
   };
 }

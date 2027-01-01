@@ -8,7 +8,10 @@ import { creditInvoice } from "./finance/invoices.ts";
 import { exportJournal, setAccountCode } from "./finance/journal.ts";
 import { addStayNote, checkIn, checkOut, extendStay, leaveEarly, moveRoom, setLateCheckout, walkIn } from "./frontOffice/stays.ts";
 import { addGuest, addGuestNote, mergeGuests, showIdNumber, updateGuest } from "./guests/guests.ts";
-import { setCleaning } from "./housekeeping/cleaning.ts";
+import { assignRooms, cleanAgain, finishCleaning, inspectRoom, requestRush, startCleaning } from "./housekeeping/cleaning.ts";
+import {
+  askToEnter, cancelEntry, enterInDanger, goIn, recordEntry, recordWelfareCheck, reviewEntry, setDoNotDisturb,
+} from "./housekeeping/doNotDisturb.ts";
 import { backUpNow, confirmRescueCode, makeRescueCode, setBackupFolder } from "./it/backups.ts";
 import { confirmClock } from "./it/clock.ts";
 import { registerDevice, removeDevice } from "./it/devices.ts";
@@ -53,7 +56,9 @@ export const commands: readonly Command[] = [
   createBooking, changeBooking, changeDates, changeRate, assignRoom, swapRooms, cancelBooking, markNoShow,
   holdGroup, changeGroup, changeGroupRooms, pickUpGroupRoom, releaseGroup, cancelGroup,
   addToWaitlist, changeWaitlistEntry, moveOnWaitlist, noteWaitlistCall, removeFromWaitlist, offerRoom, endOffer, bookFromWaitlist,
-  checkIn, walkIn, checkOut, leaveEarly, extendStay, moveRoom, setLateCheckout, addStayNote, showCode, setCleaning,
+  checkIn, walkIn, checkOut, leaveEarly, extendStay, moveRoom, setLateCheckout, addStayNote, showCode,
+  assignRooms, startCleaning, finishCleaning, inspectRoom, cleanAgain, requestRush,
+  setDoNotDisturb, recordWelfareCheck, askToEnter, enterInDanger, goIn, recordEntry, cancelEntry, reviewEntry,
   setDeskSigning, makePairCode, pairTablet, unpairTablet, askToSign, cancelSigning, reportShown, submitSignature, signOnScreen, showCard,
   postCharge, postLateCharge, takePayment, moveCharges, billCompany, issueInvoice, openAccount, changeAccount, receiveOnAccount, recordWithheld, takeBackWithheld,
   giveDiscount, voidCharge, writeOff, askRefund, markRefundPaid, creditInvoice, closeDay, setAccountCode, exportJournal,

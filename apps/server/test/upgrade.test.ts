@@ -370,3 +370,32 @@ test("finance arrives in a hotel with closed days, a discount, a refund and an i
   assert.throws(() => db.prepare("INSERT INTO documents SELECT 'x', kind, 2, 'INV-X', folio_id, NULL, NULL, 1, '{}', business_date, 0, created_by FROM documents WHERE id = 'i'").run(), /that day is closed/);
   db.close();
 });
+
+test("housekeeping arrives in a hotel with approvals, a refund that hangs on one, and rooms in every state", () => {
+  const { db, migrate } = openOlder("0013");
+  addRooms(db, { Standard: ["101", "102", "103"] });
+  addBookings(db, ["A"]);
+  db.exec(`
+    INSERT INTO staff (id, name, job_title, department, level, created_at, updated_at) VALUES ('m', 'Manager', '', 'Management', 'Manager', 0, 0);
+    INSERT INTO folios (id, number, booking_id, created_at) VALUES ('fa', 'FO-A', 'A', 7);
+    INSERT INTO room_cleaning (room_id, state, version, changed_at, changed_by) VALUES ('101', 'clean', 4, 5, 'test'), ('102', 'dirty', 2, 5, 'test'), ('103', 'cleaning', 3, 5, 'test');`);
+  const ask = db.prepare(`INSERT INTO approvals (id, number, kind, command, input, subject, department, folio_id, amount_kobo, detail, reason, asked_at, asked_by, status, decided_at, decided_by)
+    VALUES (@id, 'APR-' || @id, 'refund', 'finance.askRefund', '{}', @id, 'finance', 'fa', 20000, '', 'Why', 7, 'test', @status, @at, @by)`);
+  for (const status of ["waiting", "approved", "declined", "too late", "replaced"]) ask.run({ id: status, status, at: status === "waiting" ? null : 8, by: ["waiting", "replaced"].includes(status) ? null : "m" });
+  db.exec("INSERT INTO refunds (id, number, approval_id, folio_id, amount_kobo, method, created_at) VALUES ('b', 'RF-001', 'approved', 'fa', 20000, 'cash', 8)");
+  const before = ["approvals", "refunds"].map((table) => rowsOf(db, table));
+
+  migrate();
+  assert.deepEqual(["approvals", "refunds"].map((table) => rowsOf(db, table)), before);
+  assert.deepEqual(db.pragma("foreign_key_check"), []);
+  assert.throws(() => db.prepare("UPDATE approvals SET amount_kobo = 1 WHERE id = 'waiting'").run(), /never changes/);
+  assert.throws(() => db.prepare("UPDATE approvals SET note = 'x' WHERE id = 'approved'").run(), /decided once/);
+  assert.throws(() => db.prepare("DELETE FROM approvals").run(), /only added to/);
+  assert.throws(() => ask.run({ id: "waiting", status: "waiting", at: null, by: null }), /UNIQUE/);
+  assert.throws(() => db.prepare("INSERT INTO approvals (id, number, kind, command, input, subject, detail, reason, asked_at, asked_by) VALUES ('n', 'n', 'refund', 'c', '{}', 's', '', '', 7, 'test')").run(), /CHECK/, "money needs a bill and an amount");
+  const inspect = (personId: string, number: string, version: number) => atDesk(db, personId).run("housekeeping.inspectRoom", { roomId: number, version, failed: [] });
+  assert.throws(() => inspect("test", "101", 4), { code: "OWN_WORK" }, "who said that it was clean");
+  assert.equal(inspect("m", "101", 4).isPassed, true);
+  assert.equal(atDesk(db, "m").run("housekeeping.finishCleaning", { roomId: "103", version: 3 }).version, 4);
+  db.close();
+});

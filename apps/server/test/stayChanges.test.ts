@@ -8,7 +8,7 @@ import { at, openForStays } from "./stayHotel.ts";
 const NIGHT = VAT(3_500_000);
 
 test("a move that meets another booking is refused with the free rooms, and changes nothing", async () => {
-  const { inHouse, reserve, roomIds, night, moveTo, see, server, roomNow, run } = await openForStays();
+  const { inHouse, reserve, roomIds, night, moveTo, see, server, roomNow, setCleaning } = await openForStays();
   const bookingId = await inHouse({ nights: 3 });
   await reserve({ arrival: night(2), rooms: [{ roomId: roomIds["102"], from: night(2) }] });
   const before = [see(bookingId), roomNow("101"), roomNow("102"), server.db.prepare("SELECT * FROM door_keys").all()];
@@ -19,7 +19,7 @@ test("a move that meets another booking is refused with the free rooms, and chan
   });
   assert.throws(() => moveTo(bookingId, "101"), { code: "SAME_ROOM" });
   assert.throws(() => moveTo(bookingId, "110", { version: 1 }), { code: "CHANGED" });
-  run("housekeeping.setCleaning", { roomId: roomIds["111"], state: "dirty" });
+  setCleaning("111", "dirty");
   assert.throws(() => moveTo(bookingId, "111"), { code: "ROOM_NOT_CLEAN" });
   assert.deepEqual([see(bookingId), roomNow("101"), roomNow("102"), server.db.prepare("SELECT * FROM door_keys").all()], before);
 });
