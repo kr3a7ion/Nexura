@@ -235,7 +235,7 @@ test("the audit log alone shows which approvals could be by one person, the shor
   await reset(manager, fake, "fake");
   aDayPasses();
   assert.equal(await decide(fake.desk, manager), "done");
-  const blueprint = fs.readFileSync(path.join(import.meta.dirname, "../../../docs/server/BLUEPRINT.md"), "utf8");
+  const blueprint = fs.readFileSync(path.join(import.meta.dirname, "../../../docs/server/BLUEPRINT.md"), "utf8").replaceAll("\r\n", "\n");
   const query = /```sql\n(WITH RECURSIVE\n {2}given[^`]+)```/.exec(blueprint)![1]!;
   const found = server.db.prepare(query).all() as { number: string; asked: string; approved: string; both: string; hours: number }[];
   assert.deepEqual(found.map(({ number, asked, approved, both }) => [number, asked, approved, both]), [
