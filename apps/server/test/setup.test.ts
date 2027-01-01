@@ -10,7 +10,7 @@ import { countRows, currentEpoch, startTestServer } from "./testServer.ts";
 test("a new server says that it has no owner, and which epoch it is in, to anyone", async () => {
   const server = await startTestServer(tempDir(), quickParts);
   const { body } = await new Browser(server).read("setup/start");
-  assert.deepEqual(start.result.parse(body), { hotelName: "", hasOwner: false, isSetUp: false, epoch: currentEpoch(server.db) });
+  assert.deepEqual(start.result.parse(body), { hotelName: "", hasOwner: false, isSetUp: false, restored: null, epoch: currentEpoch(server.db) });
 });
 
 test("setup from an empty server to a hotel that staff sign in to", async () => {

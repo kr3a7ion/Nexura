@@ -47,7 +47,7 @@ const holdGroup = handle(contract.holdGroup, (input, context) => {
   const holding = withToday(context);
   const rooms = priceBlock(holding, input, null);
   const id = crypto.randomUUIDv7();
-  const number = `GRP-${String(nextNumber(db, "group")).padStart(3, "0")}`;
+  const number = `GRP-${nextNumber(db, "group").text}`;
   const { rooms: _, nights, totalKobo: __, ...group } = input;
   db.prepare(`
     INSERT INTO groups (id, number, name, kind, organizer, phone, email, stage, contract, rooms_paid_by, deposit_pct, notes,

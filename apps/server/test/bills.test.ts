@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { KEY_HEADER } from "@hms/contract/command";
 import { test } from "vitest";
+import { beginSeries } from "../src/kernel/numbers.ts";
 import { endStay } from "../src/kernel/roomNights.ts";
 import { postExtras, postNights } from "../src/modules/finance/public.ts";
 import { openForBills } from "./billHotel.ts";
@@ -77,8 +78,8 @@ test("an entry, a payment and a receipt are never changed or deleted, whatever t
   await finance.do("finance.issueInvoice", { folioId, totalKobo: (await billOf(folioId)).toInvoiceKobo });
   await pay((await stay()).folioId, 5);
   const { db } = server;
-  db.prepare("INSERT INTO number_gaps SELECT 'invoice', 50, 60, 'Restored', 0, id FROM staff LIMIT 1").run();
-  for (const table of ["folios", "folio_entries", "payments", "payment_allocations", "documents", "invoice_entries", "number_gaps", "audit_log"]) {
+  beginSeries(db, 0);
+  for (const table of ["folios", "folio_entries", "payments", "payment_allocations", "documents", "invoice_entries", "number_series", "audit_log"]) {
     const before = db.prepare(`SELECT * FROM ${table}`).all();
     assert.ok(before.length > 0, table);
     const column = Object.keys(before[0] as object).at(-1);
@@ -103,9 +104,7 @@ test("an entry, a payment and a receipt are never changed or deleted, whatever t
   const document = (n: number) => db.prepare("INSERT INTO documents SELECT 'd', kind, ?, 'RCT-X', folio_id, 1, '{}', '', 0, created_by FROM documents WHERE kind = 'receipt' AND n = 1").run(n);
   for (const n of [1, 2, 4]) assert.throws(() => document(n), /skipped or used twice/, `number ${n}`);
   document(3);
-  const invoice = (n: number) => db.prepare("INSERT INTO documents SELECT 'i', 'invoice', ?, 'INV-X', folio_id, 1, '{}', '', 0, created_by FROM documents WHERE kind = 'invoice'").run(n);
-  assert.throws(() => invoice(2), /skipped or used twice/);
-  invoice(61); // After the numbers whose loss was written down.
+  assert.throws(() => db.prepare("INSERT INTO documents SELECT 'i', 'invoice', ?, 'INV-X', folio_id, 1, '{}', '', 0, created_by FROM documents WHERE kind = 'invoice'").run(3), /skipped or used twice/);
 });
 
 test("a receipt says how the bill stood, and never changes later", async () => {

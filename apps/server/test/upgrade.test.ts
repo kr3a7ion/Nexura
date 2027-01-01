@@ -65,7 +65,7 @@ test("the tables for bookings arrive in a hotel with rooms, prices and closed ro
     INSERT INTO rate_plan_types VALUES ('plan', 'Standard');
     INSERT INTO extras VALUES (0, 'Breakfast', 450000, 'night');`);
   closeRoom(db, { roomId: "201", from: TODAY, until: null, reason: "Broken window" }, { personId: "p", now: 0, today: TODAY });
-  const tables = db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT IN ('schema_migrations', 'room_nights')").pluck().all() as string[];
+  const tables = db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT IN ('number_gaps', 'schema_migrations', 'room_nights')").pluck().all() as string[];
   const kept = () => tables.map((table) => db.prepare(`SELECT * FROM "${table}"`).all() as object[]);
   const before = kept();
 
@@ -92,7 +92,7 @@ test("groups and the waiting list arrive in a hotel with bookings and money, and
     INSERT INTO payment_allocations VALUES ('p', 'f', 5000);
     INSERT INTO folio_entries VALUES ('e', 'f', 'cancellation fee', NULL, 4000, '${TODAY}', 7, 'test'), ('v', 'f', 'vat', 'e', 300, '${TODAY}', 7, 'test');
     INSERT INTO booking_endings VALUES ('A', 'Ill', 4300, 4300, 7, 'test');`);
-  const tables = db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT IN ('schema_migrations', 'folios', 'bookings', 'counters')")
+  const tables = db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT IN ('number_gaps', 'schema_migrations', 'folios', 'bookings', 'counters')")
     .pluck().all() as string[];
   const kept = () => tables.map((table) => [table, db.prepare(`SELECT * FROM "${table}"`).all()]);
   const before = kept();
@@ -252,7 +252,7 @@ test("check-in arrives in a hotel with guests who have paid, waiting requests an
     INSERT INTO payment_allocations (id, payment_id, folio_id, amount_kobo, created_at, created_by) VALUES ('a1', 'p1', 'fa', 1075000, 7, 'test');
     INSERT INTO approvals (id, number, kind, command, input, subject, department, folio_id, amount_kobo, detail, reason, asked_at, asked_by)
       VALUES ('q', 'AP-1', 'Refund', 'finance.askRefund', '{}', 'fa', 'Front Desk', 'fa', 1, '', '', 7, 'test');`);
-  const tables = db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name <> 'schema_migrations'").pluck().all() as string[];
+  const tables = db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT IN ('number_gaps', 'schema_migrations')").pluck().all() as string[];
   const kept = () => tables.map((table) => db.prepare(`SELECT * FROM "${table}"`).all() as object[]);
   const before = kept();
 
@@ -294,7 +294,7 @@ test("the days of the hotel arrive, and a day that was open before can be closed
     INSERT INTO payments VALUES ('p', 2150000, 'cash', '', '${TODAY}', 7, 'test', 'r');
     INSERT INTO payment_allocations (id, payment_id, folio_id, amount_kobo, created_at, created_by)
       VALUES ('a', 'p', 'fb', 2150000, 7, 'test'), ('b', 'p', 'fb', -2150000, 8, 'test'), ('c', 'p', 'fa', 2150000, 8, 'test');`);
-  const tables = db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name <> 'schema_migrations'").pluck().all() as string[];
+  const tables = db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT IN ('number_gaps', 'schema_migrations')").pluck().all() as string[];
   const kept = () => tables.map((table) => db.prepare(`SELECT * FROM "${table}"`).all() as object[]);
   const before = kept();
 

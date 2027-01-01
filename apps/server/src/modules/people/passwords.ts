@@ -15,7 +15,7 @@ const randomText = (length: number) =>
 
 export const temporaryPassword = () => new Secret(randomText(10));
 /** Like 7K2M-QX9P-4RTB. */
-export const newResetCode = () => new Secret(randomText(12).toUpperCase().match(/.{4}/g)!.join("-"));
+export const newPaperCode = () => new Secret(randomText(12).toUpperCase().match(/.{4}/g)!.join("-"));
 /** The code as it is hashed. People leave out the dashes, or type small letters. */
 export const plainCode = (code: Secret) => new Secret(code.reveal().replace(/[^a-z0-9]/gi, "").toUpperCase());
 

@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Audience } from "./command.ts";
 import { BILL_SCREENS } from "./finance/bills.ts";
 import { DAY_SCREENS } from "./finance/days.ts";
+import { BACKUP_SCREENS } from "./it/backups.ts";
 import { BOOKING_SCREENS } from "./reservations/fields.ts";
 import { KEY_SCREENS } from "./security/keys.ts";
 
@@ -12,6 +13,8 @@ export const TOPICS: Readonly<Record<string, Audience>> = {
   staff: ["staff-directory", "user-management", "department-levels"],
   roles: ["settings-roles", "user-management", "staff-directory"],
   devices: ["device-management"],
+  // Each backup that was made or failed, a new folder and a new rescue code.
+  backups: BACKUP_SCREENS,
   // Types and rooms, and how clean each room is.
   rooms: "everyone",
   keys: KEY_SCREENS,

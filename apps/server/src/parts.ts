@@ -11,6 +11,9 @@ import { openClock, type Clock } from "./kernel/clock.ts";
 import type { Db } from "./kernel/db.ts";
 import { approvalHandlers } from "./modules/approvals/commands/approvals.ts";
 import { approvalReaders } from "./modules/approvals/queries.ts";
+import { backupHandlers } from "./modules/backups/commands.ts";
+import { backupReaders } from "./modules/backups/queries.ts";
+import { restore } from "./modules/backups/restore.ts";
 import { companyHandlers } from "./modules/finance/commands/accounts.ts";
 import { billHandlers } from "./modules/finance/commands/bills.ts";
 import { closeDay } from "./modules/finance/commands/closeDay.ts";
@@ -92,6 +95,8 @@ export function createParts(passwords: Passwords = createPasswords(), wait: Wait
       ...roleHandlers,
       ...deviceHandlers,
       confirmClock(prove),
+      ...backupHandlers(prove),
+      restore,
       setHotelName,
       ...hotelHandlers,
       ...roomTypeHandlers,
@@ -122,7 +127,7 @@ export function createParts(passwords: Passwords = createPasswords(), wait: Wait
       mergeGuests,
     ],
     reads,
-    readers: [...setupReaders, ...peopleReaders, ...deviceReaders, ...clockReaders, ...settingsReaders, ...propertyReaders, ...reservationReaders, ...frontOfficeReaders, ...keyReaders, ...signingReaders, ...guestReaders, ...financeReaders, ...approvalReaders],
+    readers: [...setupReaders, ...peopleReaders, ...deviceReaders, ...clockReaders, ...backupReaders, ...settingsReaders, ...propertyReaders, ...reservationReaders, ...frontOfficeReaders, ...keyReaders, ...signingReaders, ...guestReaders, ...financeReaders, ...approvalReaders],
     topics: TOPICS,
     jobs: { tidy, extendClosures, endHolds, endSigning, tellLock: tellLock(lock) },
     heartbeatMs: 15_000,

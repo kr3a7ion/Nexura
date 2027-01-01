@@ -58,7 +58,7 @@ export function approvable<Input extends z.ZodType, R extends Refusals>(command:
     db.prepare(`
       INSERT INTO approvals (id, number, kind, command, input, subject, department, folio_id, amount_kobo, detail, reason, asked_at, asked_by)
       VALUES (@id, @number, @kind, @command, @input, @subject, @department, @folioId, @amountKobo, @detail, @reason, @now, @by)`).run({
-        ...question, id, number: `APR-${String(nextNumber(db, "approval")).padStart(3, "0")}`, kind: rule.kind, command: command.name,
+        ...question, id, number: `APR-${nextNumber(db, "approval").text}`, kind: rule.kind, command: command.name,
         input: JSON.stringify(input), reason: (input as { reason: string }).reason, department: person.role === "FIN" ? "finance" : "front-office", now, by: person.personId,
       });
     reportRequest(context, id, null);

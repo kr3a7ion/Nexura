@@ -5,6 +5,7 @@ import { closedDays, openDay } from "./finance/days.ts";
 import { refundsToPay } from "./finance/corrections.ts";
 import { earlyQuote, extendQuote, rooms as roomStates, roomsFor, today } from "./frontOffice/reads.ts";
 import { guest, guests } from "./guests/guests.ts";
+import { backups } from "./it/backups.ts";
 import { clock } from "./it/clock.ts";
 import { devices } from "./it/devices.ts";
 import { me, roles, staff } from "./people/reads.ts";
@@ -19,11 +20,12 @@ import { waitlist } from "./reservations/waitlist.ts";
 import { keys } from "./security/keys.ts";
 import { hotel } from "./settings/hotel.ts";
 import { desk, desks, tablet } from "./signature/signing.ts";
+import { backupsIn } from "./setup/restore.ts";
 import { start } from "./setup/setup.ts";
 
 /** Everything a screen can read, apart from the live stream and the server's health. */
 export const reads: readonly Read[] = [
-  start, me, staff, roles, devices, clock, hotel,
+  start, backupsIn, me, staff, roles, devices, clock, backups, hotel,
   roomTypes, rooms, ratePlans, rateCalendar, quote, availability, closures, taxes,
   bookings, booking, search, toAssign, endQuote, rateQuote, groups, group, groupQuote, holds, waitlist, guests, guest,
   today, roomStates, roomsFor, extendQuote, earlyQuote, keys, desks, desk, tablet,

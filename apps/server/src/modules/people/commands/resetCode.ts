@@ -1,16 +1,16 @@
 import * as contract from "@hms/contract/people/signIn";
 import { handlePrepared, type Handler } from "../../../runner/handler.ts";
-import { newResetCode, plainCode, type Passwords } from "../passwords.ts";
+import { newPaperCode, plainCode, type Passwords } from "../passwords.ts";
 import { changePerson, rememberGiver, saveResetCode, setPassword } from "../people.ts";
 import { endSessions } from "../sessions.ts";
-import { mustBeStrong, proveOwn, userNamed, userOf, WRONG_CURRENT } from "../signingIn.ts";
+import { mustBeOwner, mustBeStrong, proveOwn, userNamed } from "../signingIn.ts";
 import type { Prove } from "../tries.ts";
 
 const WRONG = "Wrong username or reset code.";
 
 export function resetCodeHandlers(passwords: Passwords, prove: Prove): Handler[] {
   async function makeCode() {
-    const newCode = newResetCode();
+    const newCode = newPaperCode();
     return { newCode, codeHash: await passwords.hash(plainCode(newCode)) };
   }
 
@@ -40,11 +40,9 @@ export function resetCodeHandlers(passwords: Passwords, prove: Prove): Handler[]
   const makeResetCode = handlePrepared(
     contract.makeResetCode,
     async ({ password }, caller) => ({ proved: await proveOwn(prove, caller, password), ...(await makeCode()) }),
-    (_input, { db, now, person: { personId }, refuse }, { proved, newCode, codeHash }) => {
-      const user = userOf(db, personId);
-      if (user.passwordHash !== proved) throw refuse("WRONG_PASSWORD", WRONG_CURRENT);
-      if (!user.codeHash) throw refuse("NOT_OWNER", "Only the owner has a reset code.");
-      saveResetCode(db, personId, codeHash, now);
+    (_input, context, { proved, newCode, codeHash }) => {
+      mustBeOwner(context, proved);
+      saveResetCode(context.db, context.person.personId, codeHash, context.now);
       return { newCode };
     },
   );

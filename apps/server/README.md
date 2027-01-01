@@ -69,6 +69,8 @@ From the top folder:
 | `src/modules/guests` | Guest profiles |
 | `src/modules/signature` | The registration card: which device guests sign on at each desk, paired tablets, cards that wait for a signature, and the signatures. What is on the card is in `src/modules/frontOffice/card.ts`. |
 | `src/modules/finance` | Bills of guests, groups and companies: charges, payments, receipts, invoices and company accounts. `entries.ts` is the only code that adds to a bill. `corrections.ts` and `refunds.ts` make one lower and give money back. `days.ts` says what stops a day from being closed, and adds up its journal. |
+| `src/modules/backups` | `backUp.ts` makes one and removes old ones, `encryptCopy.ts` encrypts and checks it in a thread of its own, `backupFile.ts` is the file, `rescueCode.ts` the lock, `restore.ts` brings a hotel back |
+| `src/kernel/dataFolder.ts` | Puts a restored hotel in the place of an empty one |
 | `src/modules/approvals` | Requests that need a second person's yes. A command becomes one with `approvable(...)`, and is listed in `src/parts.ts`. |
 | `src/parts.ts` | The list of all commands, reads, jobs and topics the server is made of |
 | `packages/contract` | What the server and the screens share: commands, live events, errors, money, the product's name |
@@ -84,10 +86,27 @@ A read is added the same way, with `read(...)`, `reads.ts` and `answer(...)`.
    Slow private work, such as hashing, goes in the first function of `handlePrepared(...)`.
 3. Run `pnpm openapi`.
 
+## Backups
+
+The owner makes the rescue code (`it.makeRescueCode`) and types it back from the paper
+(`it.confirmRescueCode`), and IT picks a folder on a second disk
+(`it.setBackupFolder`). From then on there is a backup every 15 minutes. Its name ends in
+`.hotelbackup`. `it.backups` says what is wrong with them, if anything.
+
+Each backup opens only with the rescue code that was in use when it was made, and names its date.
+Nobody can open it without that code, so keep the old papers as long as the older backups.
+
+To restore, start the server with an empty data folder, and send `setup.restore` from a browser on
+that computer. It needs the file and the code. New numbers then have other letters in front, such as
+`RCT-K7QX-00413`, so none is on paper twice. A server that holds a hotel refuses it. Section 8.4 of the blueprint has the details.
+
+The copies in `backups` inside the data folder are something else: the server makes one before an
+upgrade changes the tables. They are not encrypted and are on the same disk.
+
 ## The mark file
 
 `last-saved.mark`, beside the database, lets the server notice that someone put back an older
 copy. Never copy it with a backup. Without it, the server starts a new epoch, which is safe:
-all screens load again.
+all screens load again, and new numbers get other letters in front.
 
 Node runs the TypeScript files as they are, so there is no build step.

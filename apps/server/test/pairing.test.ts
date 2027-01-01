@@ -66,12 +66,12 @@ test("after ten wrong codes in a minute no code is looked at, until the minute i
 test("a tablet opens nothing but its card, and nobody else can use what is for tablets", async () => {
   const { tablet, owner } = await openForSigning();
   for (const { name, screens } of commands) {
-    if (screens === "public") continue;
+    if (screens === "public" || screens === "server computer") continue;
     if (screens === "tablet") assert.equal(await owner.refused(name), "NOT_PAIRED");
     else assert.equal(await tablet.refused(name), "NOT_SIGNED_IN", name);
   }
   for (const read of reads) {
-    if (read.screens === "public") continue;
+    if (read.screens === "public" || read.screens === "server computer") continue;
     if (read.screens === "tablet") assert.equal((await owner.read(pathOf(read).slice(4))).body.error.code, "NOT_PAIRED");
     else assert.equal((await tablet.read(pathOf(read).slice(4))).status, 401, read.name);
   }

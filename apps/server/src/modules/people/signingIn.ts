@@ -34,6 +34,17 @@ export async function proveOwn(prove: Prove, caller: Parameters<Prove>[0] & { pe
   return passwordHash;
 }
 
+export const isOwner = (db: Db, personId: string): boolean => userOf(db, personId).codeHash !== null;
+
+/** Only the owner has a reset code. The password is the one that was proved, unless someone changed it since. */
+export function mustBeOwner(
+  { db, person, refuse }: { db: Db; person: Identity; refuse: (code: "WRONG_PASSWORD" | "NOT_OWNER", message: string) => AppError }, proved: string,
+): void {
+  const user = userOf(db, person.personId);
+  if (user.passwordHash !== proved) throw refuse("WRONG_PASSWORD", WRONG_CURRENT);
+  if (!user.codeHash) throw refuse("NOT_OWNER", "Only the owner can do this.");
+}
+
 export function mustBeStrong(password: Secret, username: string, refuse: (code: "WEAK_PASSWORD", message: string) => AppError): void {
   const why = weakness(password, username);
   if (why) throw refuse("WEAK_PASSWORD", why);

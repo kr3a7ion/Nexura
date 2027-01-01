@@ -68,7 +68,7 @@ function report({ changed }: Changing, id: string, version: number, before: obje
 export function makeGuest(context: Changing, details: Details): { guestId: string; number: string } {
   const { db, now } = context;
   const guestId = crypto.randomUUIDv7();
-  const number = `G-${String(nextNumber(db, "guest")).padStart(3, "0")}`;
+  const number = `G-${nextNumber(db, "guest").text}`;
   db.prepare(`
     INSERT INTO guests (id, number, ${Object.values(COLUMNS).join(", ")}, name_key, phone_key, created_at, updated_at)
     VALUES (@guestId, @number, ${FIELDS.map((field) => `@${field}`).join(", ")}, @nameKey, @phoneKey, @now, @now)`)

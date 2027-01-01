@@ -1,21 +1,21 @@
 import * as contract from "@hms/contract/setup/setup";
 import { calendarDay } from "../../kernel/businessDate.ts";
-import type { Db } from "../../kernel/db.ts";
 import { addNights } from "../../kernel/nights.ts";
 import { handle, handlePrepared, type Handler } from "../../runner/handler.ts";
 import { answer } from "../../runner/reader.ts";
+import { lastRestore } from "../backups/public.ts";
 import {
-  addPerson, mustBeStrong, newResetCode, plainCode, saveResetCode, setDepartmentsOn, startSession, whoLosesDepartment, type Passwords,
+  addPerson, hasPeople, mustBeStrong, newPaperCode, plainCode, saveResetCode, setDepartmentsOn, startSession, whoLosesDepartment, type Passwords,
 } from "../people/public.ts";
 import { hasRooms, replaceRooms } from "../property/public.ts";
 import { changeHotel, mustBeCurrent, readHotel } from "../settings/public.ts";
 
 const NOT_YOURS = "Only a hotel manager sets the hotel up.";
-const hasPeople = (db: Db) => db.prepare("SELECT 1 FROM staff").get() !== undefined;
 
 const start = answer(contract.start, (_query, { db, epoch }) => {
   const { name, setUpAt } = readHotel(db);
-  return { hotelName: name, hasOwner: hasPeople(db), isSetUp: setUpAt !== null, epoch };
+  const restore = lastRestore(db);
+  return { hotelName: name, hasOwner: hasPeople(db), isSetUp: setUpAt !== null, restored: restore && { at: restore.at, to: restore.to }, epoch };
 });
 
 const setDepartments = handle(contract.setDepartments, ({ version, departments }, context) => {
@@ -68,7 +68,7 @@ export function setupHandlers(passwords: Passwords): Handler[] {
     async ({ username, password }, { db, refuse }) => {
       if (hasPeople(db)) throw refuse("ALREADY_SET_UP", "This hotel already has an owner. Sign in instead.");
       mustBeStrong(password, username, refuse);
-      const resetCode = newResetCode();
+      const resetCode = newPaperCode();
       return { resetCode, hash: await passwords.hash(password), codeHash: await passwords.hash(plainCode(resetCode)) };
     },
     ({ name, username }, context, { hash, resetCode, codeHash }) => {

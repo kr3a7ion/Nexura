@@ -78,7 +78,7 @@ export function placeBooking(context: Context<typeof NEW_BOOKING_REFUSALS>, inpu
 
   const guestId = recordGuest(context, input.guestId, input.guest, input.isVip);
   const id = crypto.randomUUIDv7();
-  const n = nextNumber(db, "booking");
+  const { text: n } = nextNumber(db, "booking");
   const departure = addNights(arrival, input.nights);
   db.prepare(`
     INSERT INTO bookings (id, number, guest_id, group_id, status, room_type_id, rate_plan_id, arrival, departure, adults, children, source, eta, requests,

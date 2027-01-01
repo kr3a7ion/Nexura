@@ -142,7 +142,7 @@ test("a screen that never reads holds up nobody, fills no memory, and is let go"
   const server = await startTestServer(tempDir(), { ...testParts, heartbeatMs: 1500 });
   const socket = net.connect(Number(new URL(server.url).port), "127.0.0.1");
   onTestFinished(() => { socket.destroy(); });
-  socket.write("GET /v1/live HTTP/1.1\r\nHost: x\r\nX-Test-Person: manager\r\n\r\n");
+  socket.write(`GET /v1/live HTTP/1.1\r\nHost: ${new URL(server.url).host}\r\nX-Test-Person: manager\r\n\r\n`);
   await vi.waitFor(() => assert.ok(written.mock.contexts.length > 0));
   const response = written.mock.contexts[0] as ServerResponse;
 

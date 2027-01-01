@@ -437,6 +437,177 @@
         }
       }
     },
+    "/v1/commands/setup.restore": {
+      "post": {
+        "operationId": "setup.restore",
+        "description": "Needs no sign-in, but only works in a browser on the server computer itself.",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "description": "A new random value for each press. The same value again gives the first answer.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-hms-epoch",
+            "in": "header",
+            "required": true,
+            "description": "From setup/start, or the part before the colon in the id of the last live event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 600,
+                    "pattern": "^(?![\\\\/]{2})"
+                  },
+                  "rescueCode": {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  "by": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  }
+                },
+                "required": [
+                  "file",
+                  "rescueCode",
+                  "by"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done and saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "restoredTo": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "restoredTo"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST, INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED, MUST_CHANGE_PASSWORD, WRONG_ORIGIN, HTTPS_REQUIRED, ONLY_AT_SERVER",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NO_SUCH_FILE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, ALREADY_SET_UP, BEING_RESTORED, NOT_IN_PLACE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "NOT_A_BACKUP, DAMAGED, WRONG_CODE, NEWER_VERSION, DISK_FULL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUSY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/commands/setup.setBusinessDate": {
       "post": {
         "operationId": "setup.setBusinessDate",
@@ -3833,6 +4004,575 @@
           },
           "429": {
             "description": "BUSY, LOCKED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/commands/it.setBackupFolder": {
+      "post": {
+        "operationId": "it.setBackupFolder",
+        "description": "For whoever can open: backup-restore.",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "description": "A new random value for each press. The same value again gives the first answer.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-hms-epoch",
+            "in": "header",
+            "required": true,
+            "description": "From setup/start, or the part before the colon in the id of the last live event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "folder": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 400
+                  }
+                },
+                "required": [
+                  "folder"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done and saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "isOnSameDisk": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "isOnSameDisk"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST, INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED, MUST_CHANGE_PASSWORD, WRONG_ORIGIN, HTTPS_REQUIRED, NOT_YOURS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "FOLDER_MISSING, FOLDER_CLOSED, NOT_THERE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUSY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/commands/it.backUpNow": {
+      "post": {
+        "operationId": "it.backUpNow",
+        "description": "For whoever can open: backup-restore.",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "description": "A new random value for each press. The same value again gives the first answer.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-hms-epoch",
+            "in": "header",
+            "required": true,
+            "description": "From setup/start, or the part before the colon in the id of the last live event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done and saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST, INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED, MUST_CHANGE_PASSWORD, WRONG_ORIGIN, HTTPS_REQUIRED, NOT_YOURS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "NOT_READY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUSY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/commands/it.makeRescueCode": {
+      "post": {
+        "operationId": "it.makeRescueCode",
+        "description": "For whoever can open: backup-restore.",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "description": "A new random value for each press. The same value again gives the first answer.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-hms-epoch",
+            "in": "header",
+            "required": true,
+            "description": "From setup/start, or the part before the colon in the id of the last live event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "password": {
+                    "type": "string",
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "password"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done and saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "rescueCode": {
+                      "type": "string"
+                    },
+                    "madeAt": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "rescueCode",
+                    "madeAt"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST, INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED, MUST_CHANGE_PASSWORD, WRONG_ORIGIN, HTTPS_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "WRONG_PASSWORD, NOT_OWNER",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUSY, LOCKED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/commands/it.confirmRescueCode": {
+      "post": {
+        "operationId": "it.confirmRescueCode",
+        "description": "For whoever can open: backup-restore.",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "description": "A new random value for each press. The same value again gives the first answer.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-hms-epoch",
+            "in": "header",
+            "required": true,
+            "description": "From setup/start, or the part before the colon in the id of the last live event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "rescueCode": {
+                    "type": "string",
+                    "maxLength": 40
+                  }
+                },
+                "required": [
+                  "rescueCode"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done and saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST, INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED, MUST_CHANGE_PASSWORD, WRONG_ORIGIN, HTTPS_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, NONE_WAITING",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "NOT_OWNER, WRONG_CODE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUSY",
             "content": {
               "application/json": {
                 "schema": {
@@ -19506,6 +20246,32 @@
                     "isSetUp": {
                       "type": "boolean"
                     },
+                    "restored": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "at": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "to": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "at",
+                            "to"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "epoch": {
                       "type": "string"
                     }
@@ -19514,6 +20280,7 @@
                     "hotelName",
                     "hasOwner",
                     "isSetUp",
+                    "restored",
                     "epoch"
                   ]
                 }
@@ -19531,7 +20298,117 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/setup/backupsIn": {
+      "get": {
+        "operationId": "setup.backupsIn",
+        "description": "Needs no sign-in, but only works in a browser on the server computer itself.",
+        "parameters": [
+          {
+            "name": "folder",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 600,
+              "pattern": "^(?![\\\\/]{2})"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "isThere": {
+                      "type": "boolean"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "string"
+                          },
+                          "hotelName": {
+                            "type": "string"
+                          },
+                          "madeAt": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "bytes": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "codeMadeAt": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "isNewer": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "file",
+                          "hotelName",
+                          "madeAt",
+                          "bytes",
+                          "codeMadeAt",
+                          "isNewer"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "isThere",
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, ONLY_AT_SERVER, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -19700,7 +20577,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN",
             "content": {
               "application/json": {
                 "schema": {
@@ -19903,7 +20780,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -20047,7 +20924,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -20139,7 +21016,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -20222,7 +21099,291 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/it/backups": {
+      "get": {
+        "operationId": "it.backups",
+        "description": "For whoever can open: backup-restore.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "problem": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "NO_CODE",
+                            "NO_FOLDER",
+                            "FOLDER_MISSING",
+                            "FOLDER_CLOSED",
+                            "DISK_FULL",
+                            "SERVER_DISK_FULL",
+                            "CHECK_FAILED",
+                            "FAILED",
+                            "LATE",
+                            "SAME_DISK"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "folder": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "rescueCode": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "madeAt": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "by": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "madeAt",
+                            "by"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "waitingCode": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "madeAt": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "madeAt"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "lastGoodAt": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "at": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "bytes": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "failure": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "FOLDER_MISSING",
+                                  "FOLDER_CLOSED",
+                                  "DISK_FULL",
+                                  "SERVER_DISK_FULL",
+                                  "CHECK_FAILED",
+                                  "FAILED"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "by": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "at",
+                          "bytes",
+                          "failure",
+                          "by"
+                        ]
+                      }
+                    },
+                    "restored": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "at": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "to": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "by": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "at",
+                            "to",
+                            "by"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "numberSeries": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "letters": {
+                            "type": "string"
+                          },
+                          "begunAt": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "lastReceipt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "lastInvoice": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "reason": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "letters",
+                          "begunAt",
+                          "lastReceipt",
+                          "lastInvoice",
+                          "reason"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "problem",
+                    "folder",
+                    "rescueCode",
+                    "waitingCode",
+                    "lastGoodAt",
+                    "items",
+                    "restored",
+                    "numberSeries"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -20442,7 +21603,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -20598,7 +21759,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -20690,7 +21851,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -20828,7 +21989,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -20962,7 +22123,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -21118,7 +22279,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -21252,7 +22413,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -21381,7 +22542,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -21492,7 +22653,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -21812,7 +22973,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -22350,7 +23511,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -22616,7 +23777,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -22954,7 +24115,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -23085,7 +24246,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -23196,7 +24357,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -23489,7 +24650,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -24040,7 +25201,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -24199,7 +25360,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -24332,7 +25493,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -24586,7 +25747,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -24738,7 +25899,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -24982,7 +26143,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -25629,7 +26790,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -25745,7 +26906,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -25862,7 +27023,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -26016,7 +27177,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -26133,7 +27294,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -26277,7 +27438,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -26410,7 +27571,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -26631,7 +27792,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -26746,7 +27907,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN",
             "content": {
               "application/json": {
                 "schema": {
@@ -27211,7 +28372,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -27358,7 +28519,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -27875,7 +29036,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -28035,7 +29196,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -28150,7 +29311,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -28387,7 +29548,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -28588,7 +29749,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -28770,7 +29931,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -28963,7 +30124,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -29090,7 +30251,7 @@
             }
           },
           "403": {
-            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
