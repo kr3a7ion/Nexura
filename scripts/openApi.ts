@@ -60,7 +60,10 @@ function readPath({ name, screens, query, result }: Read) {
   };
 }
 
-function commandPath({ name, screens, input, result, refusals }: Command) {
+/** Only what needs to know the day is refused for a clock in doubt. */
+const { CLOCK_IN_DOUBT, ...ANY_COMMAND } = COMMON_REFUSALS;
+
+function commandPath({ name, screens, needsToday, input, result, refusals }: Command) {
   return {
     post: {
       operationId: name,
@@ -72,7 +75,7 @@ function commandPath({ name, screens, input, result, refusals }: Command) {
       requestBody: { required: true, ...json(input) },
       responses: {
         200: { description: "Done and saved.", ...json(result) },
-        ...errorsOf({ ...COMMON_REFUSALS, ...FAULTS, ...refusals }),
+        ...errorsOf({ ...ANY_COMMAND, ...(needsToday && { CLOCK_IN_DOUBT }), ...FAULTS, ...refusals }),
       },
     },
   };

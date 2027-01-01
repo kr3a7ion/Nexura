@@ -17,3 +17,11 @@ export const TypedPassword = secret(z.string().max(200));
 
 export const NewPassword = secret(z.string().min(8, "Use at least 8 characters.").max(200, "Use 200 characters or fewer.")
   .regex(/\d/, "Include at least one number."));
+
+/** What a command that checks a password or code may answer. */
+export const CHECKED = {
+  /** The same for an unknown username. "details" has triesLeft. */
+  WRONG_PASSWORD: 422,
+  /** Five wrong tries on this device. "details" has until, in milliseconds since 1970. */
+  LOCKED: 429,
+} as const;

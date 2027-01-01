@@ -1,11 +1,16 @@
 import { accounts as accountsRead } from "@hms/contract/finance/accounts";
 import * as contract from "@hms/contract/finance/bills";
+import { closedDays as closedDaysRead, openDay as openDayRead } from "@hms/contract/finance/days";
 import { refundsToPay as refundsToPayRead } from "@hms/contract/finance/corrections";
 import { addKobo } from "@hms/contract/money";
+import { businessDate, hotelDay } from "../../kernel/businessDate.ts";
+import { waitsForManager } from "../../kernel/clock.ts";
 import type { Db } from "../../kernel/db.ts";
+import { nightsBetween } from "../../kernel/nights.ts";
 import { answer } from "../../runner/reader.ts";
 import { allAccounts } from "./accounts.ts";
 import { billMoney, extrasOn, linesOf, nightsOn } from "./bill.ts";
+import { blockersOf, closesFrom, journalOf, nightsToCharge, roomsOn, savedJournal } from "./days.ts";
 import { findDocument } from "./documents.ts";
 import { findFolio, payerNameOf, payerOf } from "./folios.ts";
 import { invoicesOf, toInvoice } from "./invoices.ts";
@@ -61,4 +66,31 @@ const refundsToPay = answer(refundsToPayRead, (_query, { db }) => ({
     { id, number, folioId, folioNumber: findFolio(db, folioId)!.number, payerName: payerNameOf(db, folioId), amountKobo, method, at })),
 }));
 
-export const financeReaders = [bill, documents, document, accounts, refundsToPay];
+const openDay = answer(openDayRead, (_query, { db, now }) => {
+  const day = businessDate(db);
+  if (day === null) return { day: null };
+  const charged = nightsToCharge(db, day);
+  const stays = new Set(charged.map(({ bookingId }) => bookingId));
+  const lines = [...stays].flatMap((bookingId) => nightsOn(db, { bookingId })).filter(({ night }) => night! <= day);
+  return {
+    day: {
+      day, closesFrom: closesFrom(day), waitsForManager: waitsForManager(db), daysBehind: Math.max(0, nightsBetween(day, hotelDay(now)).length - 1), blockers: blockersOf(db, day),
+      toCharge: { nights: lines.length, amountKobo: addKobo(...lines.map(({ amountKobo }) => amountKobo)), vatKobo: addKobo(...lines.map(({ vatKobo }) => vatKobo)) },
+      rooms: roomsOn(db, day), journal: journalOf(db, day),
+    },
+  };
+});
+
+const closedDays = answer(closedDaysRead, ({ limit, after }, { db }) => {
+  const rows = db.prepare(`
+    SELECT d.day, d.closed_at AS closedAt, s.name AS closedBy, d.is_late AS isLate, d.owed_kobo AS owedKobo, d.rooms_sold AS sold, d.rooms_to_sell AS toSell
+    FROM business_days d JOIN staff s ON s.id = d.closed_by WHERE ? = '' OR d.day < ? ORDER BY d.day DESC LIMIT ?`)
+    .all(after, after, limit + 1) as { day: string; closedAt: number; closedBy: string; isLate: 0 | 1; owedKobo: number; sold: number; toSell: number }[];
+  const page = rows.slice(0, limit);
+  return {
+    items: page.map(({ sold, toSell, isLate, ...day }) => ({ ...day, isLate: isLate === 1, rooms: { sold, toSell }, journal: savedJournal(db, day.day) })),
+    next: rows.length > limit ? page.at(-1)!.day : null,
+  };
+});
+
+export const financeReaders = [bill, documents, document, accounts, refundsToPay, openDay, closedDays];

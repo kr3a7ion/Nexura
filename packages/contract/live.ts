@@ -1,11 +1,13 @@
 import { z } from "zod";
 import type { Audience } from "./command.ts";
 import { BILL_SCREENS } from "./finance/bills.ts";
+import { DAY_SCREENS } from "./finance/days.ts";
 import { BOOKING_SCREENS } from "./reservations/fields.ts";
 import { KEY_SCREENS } from "./security/keys.ts";
 
 /** The lists a change can belong to, and who hears of it. */
 export const TOPICS: Readonly<Record<string, Audience>> = {
+  // The hotel's details, a new day in the books, and a clock in doubt.
   hotel: "everyone",
   staff: ["staff-directory", "user-management", "department-levels"],
   roles: ["settings-roles", "user-management", "staff-directory"],
@@ -24,6 +26,8 @@ export const TOPICS: Readonly<Record<string, Audience>> = {
   approvals: "everyone",
   // Bills, payments, receipts and invoices, and the companies that pay later.
   bills: [...new Set([...BOOKING_SCREENS, ...BILL_SCREENS])],
+  // Closed days.
+  days: DAY_SCREENS,
 };
 
 /**

@@ -2,6 +2,7 @@ import type { Command, Refusals } from "@hms/contract/command";
 import type { Secret } from "@hms/contract/secret";
 import type { z } from "zod";
 import type { AppError, Extra } from "../kernel/appError.ts";
+import type { Clock } from "../kernel/clock.ts";
 import type { Db } from "../kernel/db.ts";
 import type { Identity } from "./access.ts";
 import type { Change } from "./changes.ts";
@@ -10,6 +11,7 @@ import type { Change } from "./changes.ts";
 export interface Caller<R extends Refusals = Refusals> {
   db: Db;
   now: number;
+  clock: Clock;
   /** Who asks. Reading it in a public command is a fault, because nobody has signed in. */
   readonly person: Identity;
   /** The registered device it comes from. */

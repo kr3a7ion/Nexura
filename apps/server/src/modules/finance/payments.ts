@@ -12,9 +12,10 @@ import { findFolio, payerOf, type Folio, type Writing } from "./folios.ts";
 /** Gives a part of a payment to a bill, or with less than zero takes it away again, to another bill or as a refund. */
 export function allocate({ db, now, person, changed }: Writing, paymentId: string, folioId: string, amountKobo: Kobo, refundId: string | null = null): void {
   const id = crypto.randomUUIDv7();
-  db.prepare("INSERT INTO payment_allocations (id, payment_id, folio_id, amount_kobo, created_at, created_by, refund_id) VALUES (?, ?, ?, ?, ?, ?, ?)")
-    .run(id, paymentId, folioId, amountKobo, now, person.personId, refundId);
-  const after = { paymentId, folioId, amountKobo, refundId };
+  const day = businessDate(db)!;
+  db.prepare("INSERT INTO payment_allocations (id, payment_id, folio_id, amount_kobo, business_date, created_at, created_by, refund_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+    .run(id, paymentId, folioId, amountKobo, day, now, person.personId, refundId);
+  const after = { paymentId, folioId, amountKobo, businessDate: day, refundId };
   changed({ topic: "bills", record: "paymentAllocation", id, version: 1, before: null, after, central: after });
 }
 

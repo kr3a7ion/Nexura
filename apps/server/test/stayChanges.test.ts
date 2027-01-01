@@ -104,13 +104,17 @@ test("a guest who agreed to change rooms during the stay keeps that plan at chec
   assert.deepEqual([rooms(), see(bookingId).roomId], [plan, roomIds["102"]]);
 });
 
-test("a stay gets longer at the price of its last night, in the same room or in another from then on", async () => {
-  const { inHouse, extend, see, read, night, owner, plan, standard, roomIds, checkOut, payAll, moveTo, reserve, keysOf } = await openForStays();
+test("a stay gets longer at the price of each added night, in the same room or in another from then on", async () => {
+  const { inHouse, extend, see, read, night, owner, plan, standard, roomIds, checkOut, payAll, moveTo, reserve, keysOf, quoteOf } = await openForStays();
   const bookingId = await inHouse();
-  // A dearer night, one closed to new bookings: neither counts for a guest who is in.
+  const told = quoteOf("extendQuote", bookingId, { nights: 2 }).totalKobo;
+  // A night gets dearer after the desk told the guest the price. That it is closed to new bookings does not count for one who is in.
+  await owner.do("property.setNightRules", { squares: [{ roomTypeId: standard, night: night(1) }], isClosed: true, minNights: 1 });
   await owner.do("property.setNightPrices", { ratePlanId: plan, squares: [{ roomTypeId: standard, night: night(1) }], priceKobo: 9_000_000 });
+  assert.throws(() => extend(bookingId, 2, { totalKobo: told }), { code: "PRICE_CHANGED" });
+  assert.deepEqual(quoteOf("extendQuote", bookingId, { nights: 2 }).added, [{ night: night(1), rateKobo: 9_000_000 }, { night: night(2), rateKobo: 3_500_000 }]);
   extend(bookingId, 2);
-  assert.deepEqual([see(bookingId).departure, see(bookingId).totalKobo, see(bookingId).nightList.map(({ rateKobo }: any) => rateKobo)], [night(3), NIGHT * 3, [3_500_000, 3_500_000, 3_500_000]]);
+  assert.deepEqual([see(bookingId).departure, see(bookingId).totalKobo, see(bookingId).nightList.map(({ rateKobo }: any) => rateKobo)], [night(3), NIGHT * 2 + VAT(9_000_000), [3_500_000, 9_000_000, 3_500_000]]);
   assert.ok(keysOf(bookingId).every(({ validUntil }: any) => validUntil === Date.parse(`${night(3)}T11:00:00+01:00`)));
 
   await reserve({ arrival: night(3), rooms: [{ roomId: roomIds["101"], from: night(3) }] });
@@ -126,7 +130,19 @@ test("a stay gets longer at the price of its last night, in the same room or in 
   at(4, "11:00");
   payAll(bookingId);
   checkOut(bookingId);
-  assert.equal(see(bookingId).totalKobo, NIGHT * 4);
+  assert.equal(see(bookingId).totalKobo, NIGHT * 3 + VAT(9_000_000));
+});
+
+test("a group's guest stays longer at the agreed price where the group still holds a room, and at the night's own price after", async () => {
+  const { holdGroup, pickUp, extend, quoteOf, checkIn, see, owner, plan, standard, night } = await openForStays();
+  const { groupId } = await holdGroup({ arrival: night(0), nights: 2, cutoff: night(0), rooms: [{ roomTypeId: standard, rooms: 2 }] });
+  const { bookingId } = await pickUp(groupId, 1, { arrival: night(0), nights: 1 });
+  checkIn(bookingId, { payments: [], guest: { name: "Guest 1", phone: "0803 555 2233" } });
+  await owner.do("property.setNightPrices", { ratePlanId: plan, squares: [1, 2].map((n) => ({ roomTypeId: standard, night: night(n) })), priceKobo: 9_000_000 });
+  const { added } = quoteOf("extendQuote", bookingId, { nights: 2 });
+  assert.deepEqual(added.map(({ rateKobo }: any) => rateKobo), [3_500_000, 9_000_000]);
+  extend(bookingId, 2);
+  assert.deepEqual(see(bookingId).nightList.map(({ rateKobo }: any) => rateKobo), [3_500_000, 3_500_000, 9_000_000]);
 });
 
 test("a full hotel has no night more to give", async () => {

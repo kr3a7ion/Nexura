@@ -443,7 +443,7 @@
             }
           },
           "409": {
-            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, CHANGED, ALREADY_SET_UP",
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, CLOCK_IN_DOUBT, CHANGED, ALREADY_SET_UP",
             "content": {
               "application/json": {
                 "schema": {
@@ -3612,6 +3612,151 @@
         }
       }
     },
+    "/v1/commands/it.confirmClock": {
+      "post": {
+        "operationId": "it.confirmClock",
+        "description": "For whoever can open: check-in, night-audit, device-management.",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "description": "A new random value for each press. The same value again gives the first answer.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-hms-epoch",
+            "in": "header",
+            "required": true,
+            "description": "From setup/start, or the part before the colon in the id of the last live event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "pcTime": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "password": {
+                    "type": "string",
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "pcTime",
+                  "password"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done and saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST, INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED, MUST_CHANGE_PASSWORD, WRONG_ORIGIN, HTTPS_REQUIRED, NOT_YOURS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, CLOCK_CHANGED, NOT_IN_DOUBT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "WRONG_PASSWORD",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUSY, LOCKED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/commands/settings.setHotelName": {
       "post": {
         "operationId": "settings.setHotelName",
@@ -6558,7 +6703,7 @@
             }
           },
           "409": {
-            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, GUEST_INSIDE",
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, CLOCK_IN_DOUBT, GUEST_INSIDE",
             "content": {
               "application/json": {
                 "schema": {
@@ -6715,7 +6860,7 @@
             }
           },
           "409": {
-            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED",
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, CLOCK_IN_DOUBT",
             "content": {
               "application/json": {
                 "schema": {
@@ -7666,7 +7811,7 @@
             }
           },
           "409": {
-            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, NOT_OPEN, CHANGED, NO_ROOM_LEFT, ROOM_TAKEN, ROOM_CLOSED, NO_SINGLE_ROOM, NOT_FOR_SALE, PRICE_CHANGED, OVER_CREDIT_LIMIT",
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, CLOCK_IN_DOUBT, NOT_OPEN, CHANGED, NO_ROOM_LEFT, ROOM_TAKEN, ROOM_CLOSED, NO_SINGLE_ROOM, NOT_FOR_SALE, PRICE_CHANGED, OVER_CREDIT_LIMIT",
             "content": {
               "application/json": {
                 "schema": {
@@ -8439,7 +8584,7 @@
             }
           },
           "409": {
-            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, NOT_OPEN, FEE_CHANGED",
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, CLOCK_IN_DOUBT, NOT_OPEN, FEE_CHANGED",
             "content": {
               "application/json": {
                 "schema": {
@@ -8618,7 +8763,7 @@
             }
           },
           "409": {
-            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, NOT_OPEN, FEE_CHANGED",
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, CLOCK_IN_DOUBT, NOT_OPEN, FEE_CHANGED",
             "content": {
               "application/json": {
                 "schema": {
@@ -11099,7 +11244,7 @@
             }
           },
           "409": {
-            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, CHANGED, NOT_FOR_SALE, NO_ROOM_LEFT, NOT_THEIR_TURN, ALREADY_OFFERED",
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, CLOCK_IN_DOUBT, CHANGED, NOT_FOR_SALE, NO_ROOM_LEFT, NOT_THEIR_TURN, ALREADY_OFFERED",
             "content": {
               "application/json": {
                 "schema": {
@@ -11872,7 +12017,7 @@
             }
           },
           "409": {
-            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, NOT_IN_HOUSE, CHANGED, NO_ROOM_LEFT, ROOM_TAKEN, ROOM_CLOSED, NO_SINGLE_ROOM, ROOM_OCCUPIED, ROOM_NOT_CLEAN, PRICE_CHANGED, OVER_CREDIT_LIMIT, NOT_ARRIVING, OTHER_NAME, DEPOSIT_DUE",
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, CLOCK_IN_DOUBT, NOT_IN_HOUSE, CHANGED, NO_ROOM_LEFT, ROOM_TAKEN, ROOM_CLOSED, NO_SINGLE_ROOM, ROOM_OCCUPIED, ROOM_NOT_CLEAN, PRICE_CHANGED, OVER_CREDIT_LIMIT, NOT_ARRIVING, OTHER_NAME, DEPOSIT_DUE",
             "content": {
               "application/json": {
                 "schema": {
@@ -12267,7 +12412,7 @@
             }
           },
           "409": {
-            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, NO_ROOM_LEFT, ROOM_TAKEN, ROOM_CLOSED, NO_SINGLE_ROOM, NOT_FOR_SALE, NOT_SET_UP, OTHER_NAME, PRICE_CHANGED, ROOM_OCCUPIED, ROOM_NOT_CLEAN",
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, CLOCK_IN_DOUBT, NO_ROOM_LEFT, ROOM_TAKEN, ROOM_CLOSED, NO_SINGLE_ROOM, NOT_FOR_SALE, NOT_SET_UP, OTHER_NAME, PRICE_CHANGED, ROOM_OCCUPIED, ROOM_NOT_CLEAN",
             "content": {
               "application/json": {
                 "schema": {
@@ -12440,7 +12585,7 @@
             }
           },
           "409": {
-            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, NOT_IN_HOUSE, EARLY, OVERDUE, OWED",
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, CLOCK_IN_DOUBT, NOT_IN_HOUSE, EARLY, OVERDUE, OWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -12607,7 +12752,7 @@
             }
           },
           "409": {
-            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, NOT_IN_HOUSE, CHANGED, NOT_EARLY, PRICE_CHANGED",
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, CLOCK_IN_DOUBT, NOT_IN_HOUSE, CHANGED, NOT_EARLY, PRICE_CHANGED",
             "content": {
               "application/json": {
                 "schema": {
@@ -12787,7 +12932,7 @@
             }
           },
           "409": {
-            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, NOT_IN_HOUSE, CHANGED, NO_ROOM_LEFT, ROOM_TAKEN, ROOM_CLOSED, NO_SINGLE_ROOM, PRICE_CHANGED",
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, CLOCK_IN_DOUBT, NOT_IN_HOUSE, CHANGED, NO_ROOM_LEFT, ROOM_TAKEN, ROOM_CLOSED, NO_SINGLE_ROOM, PRICE_CHANGED",
             "content": {
               "application/json": {
                 "schema": {
@@ -12970,7 +13115,7 @@
             }
           },
           "409": {
-            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, NOT_IN_HOUSE, CHANGED, NO_ROOM_LEFT, ROOM_TAKEN, ROOM_CLOSED, NO_SINGLE_ROOM, ROOM_OCCUPIED, ROOM_NOT_CLEAN, OVER_CREDIT_LIMIT, PRICE_CHANGED",
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, CLOCK_IN_DOUBT, NOT_IN_HOUSE, CHANGED, NO_ROOM_LEFT, ROOM_TAKEN, ROOM_CLOSED, NO_SINGLE_ROOM, ROOM_OCCUPIED, ROOM_NOT_CLEAN, OVER_CREDIT_LIMIT, PRICE_CHANGED",
             "content": {
               "application/json": {
                 "schema": {
@@ -13140,7 +13285,7 @@
             }
           },
           "409": {
-            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, NOT_IN_HOUSE, CHANGED",
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, CLOCK_IN_DOUBT, NOT_IN_HOUSE, CHANGED",
             "content": {
               "application/json": {
                 "schema": {
@@ -15762,6 +15907,143 @@
         }
       }
     },
+    "/v1/commands/finance.closeDay": {
+      "post": {
+        "operationId": "finance.closeDay",
+        "description": "For whoever can open: night-audit.",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "description": "A new random value for each press. The same value again gives the first answer.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-hms-epoch",
+            "in": "header",
+            "required": true,
+            "description": "From setup/start, or the part before the colon in the id of the last live event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "day": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  }
+                },
+                "required": [
+                  "day"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done and saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "businessDate": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "businessDate"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST, INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED, MUST_CHANGE_PASSWORD, WRONG_ORIGIN, HTTPS_REQUIRED, NOT_YOURS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, CLOCK_IN_DOUBT, ALREADY_CLOSED, TOO_EARLY, BLOCKED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUSY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/commands/approvals.approve": {
       "post": {
         "operationId": "approvals.approve",
@@ -17921,6 +18203,89 @@
                   },
                   "required": [
                     "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/it/clock": {
+      "get": {
+        "operationId": "it.clock",
+        "description": "For everyone signed in.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "isSure": {
+                      "type": "boolean"
+                    },
+                    "isDaySure": {
+                      "type": "boolean"
+                    },
+                    "now": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "pcTime": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "isSure",
+                    "isDaySure",
+                    "now",
+                    "pcTime"
                   ]
                 }
               }
@@ -23647,10 +24012,25 @@
                             "departure": {
                               "type": "string"
                             },
-                            "rateKobo": {
-                              "type": "integer",
-                              "minimum": -9007199254740991,
-                              "maximum": 9007199254740991
+                            "added": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "night": {
+                                    "type": "string"
+                                  },
+                                  "rateKobo": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "night",
+                                  "rateKobo"
+                                ]
+                              }
                             },
                             "addedKobo": {
                               "type": "integer",
@@ -23665,7 +24045,7 @@
                           },
                           "required": [
                             "departure",
-                            "rateKobo",
+                            "added",
                             "addedKobo",
                             "totalKobo"
                           ]
@@ -25343,6 +25723,444 @@
                   },
                   "required": [
                     "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/finance/openDay": {
+      "get": {
+        "operationId": "finance.openDay",
+        "description": "For whoever can open: night-audit, daily-summary, accounting-export, rp-daily, rp-revenue.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "day": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "day": {
+                              "type": "string"
+                            },
+                            "closesFrom": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "waitsForManager": {
+                              "type": "boolean"
+                            },
+                            "daysBehind": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "blockers": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "arrivals",
+                                      "departures",
+                                      "approvals"
+                                    ]
+                                  },
+                                  "items": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "id": {
+                                          "type": "string"
+                                        },
+                                        "label": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "id",
+                                        "label"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "items"
+                                ]
+                              }
+                            },
+                            "toCharge": {
+                              "type": "object",
+                              "properties": {
+                                "nights": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "amountKobo": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "vatKobo": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "nights",
+                                "amountKobo",
+                                "vatKobo"
+                              ]
+                            },
+                            "rooms": {
+                              "type": "object",
+                              "properties": {
+                                "sold": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "toSell": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "sold",
+                                "toSell"
+                              ]
+                            },
+                            "journal": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "part": {
+                                    "type": "string",
+                                    "enum": [
+                                      "charges",
+                                      "payments",
+                                      "refunds",
+                                      "deposits"
+                                    ]
+                                  },
+                                  "account": {
+                                    "type": "string",
+                                    "enum": [
+                                      "cash",
+                                      "card",
+                                      "bank",
+                                      "guestLedger",
+                                      "companies",
+                                      "advanceDeposits",
+                                      "refundsToPay",
+                                      "vat",
+                                      "rooms",
+                                      "restaurant",
+                                      "bar",
+                                      "laundry",
+                                      "other",
+                                      "cancellations",
+                                      "discounts"
+                                    ]
+                                  },
+                                  "debitKobo": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "creditKobo": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "part",
+                                  "account",
+                                  "debitKobo",
+                                  "creditKobo"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "day",
+                            "closesFrom",
+                            "waitsForManager",
+                            "daysBehind",
+                            "blockers",
+                            "toCharge",
+                            "rooms",
+                            "journal"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "day"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/finance/closedDays": {
+      "get": {
+        "operationId": "finance.closedDays",
+        "description": "For whoever can open: night-audit, daily-summary, accounting-export, rp-daily, rp-revenue.",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "",
+              "type": "string",
+              "maxLength": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "day": {
+                            "type": "string"
+                          },
+                          "closedAt": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "closedBy": {
+                            "type": "string"
+                          },
+                          "isLate": {
+                            "type": "boolean"
+                          },
+                          "owedKobo": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "rooms": {
+                            "type": "object",
+                            "properties": {
+                              "sold": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "toSell": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "sold",
+                              "toSell"
+                            ]
+                          },
+                          "journal": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "part": {
+                                  "type": "string",
+                                  "enum": [
+                                    "charges",
+                                    "payments",
+                                    "refunds",
+                                    "deposits"
+                                  ]
+                                },
+                                "account": {
+                                  "type": "string",
+                                  "enum": [
+                                    "cash",
+                                    "card",
+                                    "bank",
+                                    "guestLedger",
+                                    "companies",
+                                    "advanceDeposits",
+                                    "refundsToPay",
+                                    "vat",
+                                    "rooms",
+                                    "restaurant",
+                                    "bar",
+                                    "laundry",
+                                    "other",
+                                    "cancellations",
+                                    "discounts"
+                                  ]
+                                },
+                                "debitKobo": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "creditKobo": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "part",
+                                "account",
+                                "debitKobo",
+                                "creditKobo"
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "day",
+                          "closedAt",
+                          "closedBy",
+                          "isLate",
+                          "owedKobo",
+                          "rooms",
+                          "journal"
+                        ]
+                      }
+                    },
+                    "next": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "next"
                   ]
                 }
               }

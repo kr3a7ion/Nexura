@@ -42,8 +42,8 @@ export interface Worker {
 }
 
 /** Runs queued jobs: those of one kind in turn, different kinds side by side. */
-export function startWorker(options: { db: Db; log: Logger; jobs: JobHandlers; save: SaveWork; now?: () => number }): Worker {
-  const { db, log, jobs, save, now = Date.now } = options;
+export function startWorker(options: { db: Db; log: Logger; jobs: JobHandlers; save: SaveWork; now: () => number }): Worker {
+  const { db, log, jobs, save, now } = options;
   const nextDue = db.prepare("SELECT id, data, failures FROM jobs WHERE kind = ? AND run_at <= ? ORDER BY run_at, id LIMIT 1");
   const running = new Map<string, Promise<void>>();
   let stopping = false;

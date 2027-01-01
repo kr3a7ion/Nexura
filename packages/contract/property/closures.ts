@@ -34,6 +34,7 @@ const Hits = z.array(z.object({
 /** Closes a room to guests. Bookings in it keep their nights until someone gives them another room. */
 export const closeRoom = command({
   name: "property.closeRoom",
+  needsToday: true,
   screens: ["work-orders"],
   input: z.strictObject({
     roomId: Id,
@@ -54,6 +55,7 @@ export const closeRoom = command({
 
 export const reopenRoom = command({
   name: "property.reopenRoom",
+  needsToday: true,
   screens: ["work-orders"],
   input: z.strictObject({ closureId: Id }),
   result: z.object({ /** Another closure can still hold the room closed. */ isOpen: z.boolean() }),

@@ -1,18 +1,23 @@
 import assert from "node:assert/strict";
 import type { BillLine } from "@hms/contract/finance/bills";
+import { JOURNAL_PARTS, type JournalLine } from "@hms/contract/finance/days";
 import { test } from "vitest";
+import { journalOf } from "../src/modules/finance/days.ts";
 import { atDesk } from "./desk.ts";
 import { VAT } from "./groupHotel.ts";
 import { Refused } from "./smallHotel.ts";
 import { at, openForStays } from "./stayHotel.ts";
 
-const PRESSES = 150;
+const PRESSES = 170;
 /** How often each button is pressed. */
 const BUTTONS = {
-  charge: 5, pay: 5, move: 8, company: 4, end: 2, invoice: 3, discount: 3, void: 4, rate: 3, refund: 4, decide: 7, handOver: 2,
-  arrive: 8, changeRoom: 3, extend: 3, leaveEarly: 2, checkOut: 4, chargeLate: 3, nextDay: 2,
+  charge: 5, pay: 5, move: 8, company: 4, end: 2, invoice: 3, discount: 4, void: 4, rate: 4, refund: 4, decide: 7, handOver: 2,
+  arrive: 8, changeRoom: 3, extend: 3, leaveEarly: 2, checkOut: 4, chargeLate: 3, nextDay: 2, closeDay: 2,
 };
 type Button = keyof typeof BUTTONS;
+
+const OWED = ["guestLedger", "advanceDeposits", "companies"];
+const MONEY = ["cash", "card", "bank"];
 
 /** Random numbers that are the same on every run, so a failure can be repeated. */
 function seeded(seed: number) {
@@ -25,6 +30,7 @@ function seeded(seed: number) {
 }
 
 const sum = (items: readonly number[]) => items.reduce((total, each) => total + each, 0);
+const debit = ({ debitKobo, creditKobo }: JournalLine) => debitKobo - creditKobo;
 const withVat = (lines: readonly BillLine[]) => sum(lines.map(({ amountKobo, vatKobo }) => amountKobo + vatKobo));
 
 /**
@@ -81,7 +87,7 @@ async function mix(seed: number): Promise<Set<string>> {
     return pick(those.length > 0 ? those : bookings);
   };
 
-  const press: Record<Button, () => void> = {
+  const press: Record<Button, (id?: string) => void> = {
     charge() {
       const bookingId = pick(bookings);
       const isGroups = below(4) === 0;
@@ -112,9 +118,9 @@ async function mix(seed: number): Promise<Set<string>> {
       if (lines.length === 0) return;
       run("finance.billCompany", { bookingId, accountId: pick(accounts), reference: `PO-${below(2)}`, lineIds: lines.map(({ id }) => id), totalKobo: withVat(lines) });
     },
-    end() {
-      const bookingId = pick(bookings);
-      const kind = pick(["cancelled", "no show"]);
+    end(missing) {
+      const bookingId = missing ?? pick(bookings);
+      const kind = missing ? "no show" : pick(["cancelled", "no show"]);
       const { quote } = read("reservations.endQuote", { bookingId, kind });
       if (quote === null) return;
       const lines = [...new Set([...billsOf(bookingId), groupBill])].flatMap((id) => billOf(id).lines)
@@ -140,8 +146,8 @@ async function mix(seed: number): Promise<Set<string>> {
       moveTo(bookingId, room);
       costs.set(bookingId, totalKobo);
     },
-    extend() {
-      const bookingId = pickStay("in house");
+    extend(overdue) {
+      const bookingId = overdue ?? pickStay("in house");
       const nights = 1 + below(2);
       const quote = quoteOf("extendQuote", bookingId, { nights });
       if (!quote) return;
@@ -176,6 +182,17 @@ async function mix(seed: number): Promise<Set<string>> {
     nextDay() {
       at(++day, "10:00");
     },
+    closeDay() {
+      const answers = { arrivals: press.end, departures: press.extend, approvals: press.decide };
+      for (const { kind, items } of read("finance.openDay", {}).day.blockers as { kind: keyof typeof answers; items: { id: string }[] }[]) {
+        for (const { id } of items) answers[kind](id);
+      }
+      const { day: open, toCharge } = read("finance.openDay", {}).day;
+      const charged = () => sum(allBills().flatMap((id) => billOf(id).lines).filter((line) => line.charge === "posted" && line.counts && line.kind === "room").map((line) => withVat([line])));
+      const before = charged();
+      run("finance.closeDay", { day: open });
+      assert.equal(charged() - before, toCharge.amountKobo + toCharge.vatKobo);
+    },
     discount() {
       const folioId = pick(allBills());
       const amountKobo = 1 + below(pick([9_000, 200_000]));
@@ -206,8 +223,9 @@ async function mix(seed: number): Promise<Set<string>> {
       const amountKobo = 1 + below(Math.ceil(-billOf(folioId)["dueKobo"] * 1.2));
       ask("finance.askRefund", { folioId, amountKobo, reason: "Paid too much" }, () => () => { refunded += amountKobo; });
     },
-    decide() {
-      const [approvalId, effect] = pick([...waiting]) ?? [];
+    decide(requestId) {
+      const approvalId = requestId ?? pick([...waiting])?.[0];
+      const effect = approvalId && waiting.get(approvalId);
       if (!approvalId || !effect) return;
       waiting.delete(approvalId);
       const apply = effect();
@@ -256,6 +274,25 @@ async function mix(seed: number): Promise<Set<string>> {
     assert.deepEqual([received, count], [paid, last], "a receipt for all money, and no number missing");
   }
 
+  /** The journals of the closed days and the open one, against the bills and what was handed over. */
+  function booksMustAgree(): void {
+    const { day: open } = read("finance.openDay", {});
+    const closed = read("finance.closedDays", { limit: 200 }).items as { day: string; journal: JournalLine[] }[];
+    const journals = [open, ...closed] as typeof closed;
+    for (const { day, journal } of journals) {
+      for (const part of JOURNAL_PARTS) assert.equal(sum(journal.filter((line) => line.part === part).map(debit)), 0, `${day}: ${part}`);
+      const now = journalOf(db, day).filter(({ part }) => part !== "deposits");
+      assert.deepEqual(now, journal.filter(({ part }) => part !== "deposits"), `${day}: what is closed stays as it was`);
+    }
+    const all = journals.flatMap(({ journal }) => journal);
+    const on = (accounts: readonly string[]) => sum(all.filter(({ account }) => accounts.includes(account)).map(debit));
+    // A guest who left while earlier days are open has nights that count on days still to come.
+    const posted = allBills().flatMap((id) => billOf(id).lines).filter(({ charge, kind, night }) => charge === "posted" && !(kind === "room" && night! > open.day));
+    assert.equal(on(MONEY), paid - handedOver, "the money in the till and the bank");
+    assert.equal(on(["refundsToPay"]), handedOver - refunded, "what was promised back");
+    assert.equal(on(OWED), withVat(posted) - (paid - refunded), "what is owed");
+  }
+
   const buttons = Object.entries(BUTTONS).flatMap(([name, times]) => Array<Button>(times).fill(name as Button));
   mustBalance();
   for (let n = 0; n < PRESSES; n++) {
@@ -270,6 +307,7 @@ async function mix(seed: number): Promise<Set<string>> {
     outcomes.add(`${name} ${outcome}`);
     try {
       mustBalance();
+      if (name === "closeDay" || n === PRESSES - 1) booksMustAgree();
     } catch (err) {
       throw new Error(`seed ${seed}, press ${n}, ${name}: ${(err as Error).message}`, { cause: err });
     }

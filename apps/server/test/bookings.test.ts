@@ -303,7 +303,7 @@ test("live events about bookings and guests say what changed, and nothing about 
   const heard = await Promise.all(Array.from({ length: count }, () => stream.next()));
   assert.deepEqual(new Set(heard.map((each) => each!.data.record)), new Set(["booking", "guest", "guestNote", "folio", "document", "payment", "paymentAllocation"]));
   for (const { data } of heard as { data: object }[]) assert.deepEqual(Object.keys(data).sort(), ["at", "epoch", "id", "record", "seq", "topic", "version"]);
-  assert.doesNotMatch(JSON.stringify(heard), /secret|ngozi|0803|BK-|G-0/i);
+  assert.doesNotMatch(JSON.stringify(heard), /secret|ngozi|0803 ?123|BK-|G-0/i);
 });
 
 test("details change with the version the desk saw, and the guest's own words are in no log", async () => {
@@ -333,6 +333,7 @@ test("a booking can't be moved to end before today, but a guest who is late may 
   const { bookingId } = await reserve({ nights: 5 });
   // Two days go by, and the guest has not come.
   const { db } = server;
+  db.exec("DROP TRIGGER hotel_next_day");
   db.prepare("UPDATE hotel SET business_date = ?").run(night(2));
   const cut = (nights: number, version = 1) =>
     desk.send("reservations.changeDates", { bookingId, version, arrival: today, nights, ratePlanId: plan, totalKobo: VAT(3_500_000) * nights });

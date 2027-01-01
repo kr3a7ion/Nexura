@@ -24,6 +24,12 @@ export function startSession({ db, now, deviceId, actAs, setCookie }: Starting, 
   setCookie(SESSION_COOKIE, token, SESSION_MS);
 }
 
+/** After the clock was put back, nothing that began while it was wrong may last longer than it should. */
+export function shortenTimes(db: Db, now: number): void {
+  db.prepare("UPDATE sessions SET expires_at = ? WHERE expires_at > ?").run(now + SESSION_MS, now + SESSION_MS);
+  db.prepare("DELETE FROM sign_in_failures WHERE last_at > ?").run(now);
+}
+
 /** Ties a session to the device it goes on with. */
 export function moveSession(db: Db, sessionId: string, deviceId: string): void {
   db.prepare("UPDATE sessions SET device_id = ? WHERE id = ?").run(deviceId, sessionId);

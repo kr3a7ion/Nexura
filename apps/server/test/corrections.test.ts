@@ -203,7 +203,7 @@ test("a refund takes only what was paid above the bill, goes back the way it was
   assert.throws(() => db.prepare("UPDATE refunds SET paid_reference = 'x'").run(), /paid once/);
   assert.throws(() => db.prepare("DELETE FROM refunds").run(), /only added to/);
   const [cashPayment] = db.prepare("SELECT payment_id FROM payment_allocations WHERE refund_id = ?").pluck().all(inCash.id) as string[];
-  const add = (amount: number, refundId: string | null) => db.prepare("INSERT INTO payment_allocations SELECT 'x', id, ?, ?, 0, created_by, ? FROM payments WHERE id = ?").run(folioId, amount, refundId, cashPayment);
+  const add = (amount: number, refundId: string | null) => db.prepare("INSERT INTO payment_allocations SELECT 'x', id, ?, ?, 0, created_by, ?, business_date FROM payments WHERE id = ?").run(folioId, amount, refundId, cashPayment);
   assert.throws(() => add(1, null), /given out once/, "money given back can't pay a bill again");
   assert.throws(() => add(-10_000_000, inCash.id), /given out once/);
   await pay(folioId, 5);

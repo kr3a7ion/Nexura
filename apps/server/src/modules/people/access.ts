@@ -16,7 +16,7 @@ interface SessionRow {
 }
 
 /** Works out who sent a request, and what they may open, from what the database says now. */
-export function createAccess(db: Db): Access {
+export function createAccess(db: Db, now: () => number): Access {
   const findDevice = db.prepare("SELECT id FROM devices WHERE token_hash = ? AND removed_at IS NULL").pluck();
   const findSession = db.prepare(`
     SELECT s.id AS sessionId, s.person_id AS personId, s.device_id AS deviceId,
@@ -34,7 +34,7 @@ export function createAccess(db: Db): Access {
     deviceOf,
     identify(request) {
       const token = readCookie(request, SESSION_COOKIE);
-      const row = token && (findSession.get(hashToken(token), Date.now()) as SessionRow | undefined);
+      const row = token && (findSession.get(hashToken(token), now()) as SessionRow | undefined);
       // A session that began on a registered device is worth nothing elsewhere.
       if (!row || (row.deviceId && row.deviceId !== deviceOf(request))) return null;
 

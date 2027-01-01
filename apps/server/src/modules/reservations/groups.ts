@@ -107,6 +107,13 @@ export function paidByGroup(db: Db, groupId: string, roomTypeId: string, nights:
   return group.roomsPaidBy === "group" ? heldFor(db, group, roomTypeId, nights) : [];
 }
 
+/** What was agreed with the group for each of these nights, where it still holds a room. */
+export function agreedRates(db: Db, groupId: string, roomTypeId: string, nights: readonly string[]): Map<string, Kobo> {
+  const group = findGroup(db, groupId)!;
+  const held = heldFor(db, group, roomTypeId, nights);
+  return new Map(group.rooms.filter((each) => each.roomTypeId === roomTypeId && held.includes(each.night)).map(({ night, rateKobo }) => [night, rateKobo]));
+}
+
 /**
  * Prices a stay for one of the group's guests. On a night with a room still held, they pay what was agreed with the
  * group, and a rule or a price set later does not touch it. Any other night is an ordinary sale. `held` are nights
@@ -118,9 +125,8 @@ export function quoteInGroup(
   const { roomTypeId, from, nights } = stay;
   const group = findGroup(db, groupId)!;
   const all = Array.from({ length: nights }, (_, i) => addNights(from, i));
-  const stillPromised = heldFor(db, group, roomTypeId, all);
-  const promised = new Map(group.rooms.filter((each) => each.roomTypeId === roomTypeId && stillPromised.includes(each.night))
-    .map(({ night, rateKobo }) => [night, { night, rateKobo, vatKobo: vatOn(db, rateKobo, night) }]));
+  const promised = new Map([...agreedRates(db, groupId, roomTypeId, all)]
+    .map(([night, rateKobo]) => [night, { night, rateKobo, vatKobo: vatOn(db, rateKobo, night) }]));
   // One who stays shorter than the group was promised no exception.
   const isShorter = nights < nightsBetween(group.arrival, group.departure).length;
   const wanted = all.filter((night) => !held.includes(night));

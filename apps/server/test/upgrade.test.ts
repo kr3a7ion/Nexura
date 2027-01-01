@@ -275,3 +275,44 @@ test("check-in arrives in a hotel with guests who have paid, waiting requests an
   assert.deepEqual(read("frontOffice.rooms", {}).items.map(({ number, state }: any) => [number, state]), [["101", "dirty"], ["102", "closed"]]);
   db.close();
 });
+
+test("the days of the hotel arrive, and a day that was open before can be closed", () => {
+  const { db, migrate } = openOlder("0009");
+  addRooms(db, { Standard: ["101", "102"] });
+  addBookings(db, ["A", "B"]);
+  const next = addNights(TODAY, 1);
+  closeRoom(db, { roomId: "102", from: TODAY, until: TODAY, reason: "No water" });
+  db.exec(`
+    UPDATE hotel SET business_date = '${TODAY}', set_up_at = 5;
+    UPDATE counters SET last = 1 WHERE name = 'receipt';
+    UPDATE bookings SET arrival = '${TODAY}', departure = '${addNights(TODAY, 2)}', status = 'in house' WHERE id = 'A';
+    UPDATE bookings SET status = 'cancelled' WHERE id = 'B';
+    INSERT INTO folios (id, number, booking_id, created_at) VALUES ('fa', 'FO-A', 'A', 7), ('fb', 'FO-B', 'B', 7);
+    INSERT INTO room_nights (booking_id, night, room_type_id, room_id, rate_kobo, occupies, charge)
+      VALUES ('A', '${TODAY}', 'Standard', '101', 1000000, 1, 'planned'), ('A', '${next}', 'Standard', '101', 1000000, 1, 'planned');
+    INSERT INTO documents VALUES ('r', 'receipt', 1, 'RCT-00001', 'fa', 2150000, '{}', '${TODAY}', 7, 'test');
+    INSERT INTO payments VALUES ('p', 2150000, 'cash', '', '${TODAY}', 7, 'test', 'r');
+    INSERT INTO payment_allocations (id, payment_id, folio_id, amount_kobo, created_at, created_by)
+      VALUES ('a', 'p', 'fb', 2150000, 7, 'test'), ('b', 'p', 'fb', -2150000, 8, 'test'), ('c', 'p', 'fa', 2150000, 8, 'test');`);
+  const tables = db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name <> 'schema_migrations'").pluck().all() as string[];
+  const kept = () => tables.map((table) => db.prepare(`SELECT * FROM "${table}"`).all() as object[]);
+  const before = kept();
+
+  migrate();
+  const dated = (row: object, table: string) => (table === "payment_allocations" ? { ...row, business_date: TODAY } : row);
+  kept().forEach((rows, i) => assert.deepEqual(rows, before[i]!.map((row) => dated(row, tables[i]!)), `${tables[i]}: what was there is unchanged`));
+  assert.deepEqual(db.pragma("foreign_key_check"), []);
+
+  vi.useFakeTimers({ toFake: ["Date"], now: timeOn(next, "01:00") });
+  onTestFinished(() => { vi.useRealTimers(); });
+  const { run, read } = atDesk(db, "test");
+  run("finance.closeDay", { day: TODAY });
+  const { bill } = read("finance.bill", { folioId: "fa" });
+  assert.deepEqual(bill.lines.filter(({ kind }: any) => kind === "room").map(({ charge }: any) => charge), ["posted", "planned"]);
+  assert.deepEqual(db.prepare("SELECT part, account, debit_kobo - credit_kobo AS kobo FROM journal_lines ORDER BY part, account").all(), [
+    { part: "charges", account: "guestLedger", kobo: 1_075_000 }, { part: "charges", account: "rooms", kobo: -1_000_000 },
+    { part: "charges", account: "vat", kobo: -75_000 }, { part: "payments", account: "cash", kobo: 2_150_000 },
+    { part: "payments", account: "guestLedger", kobo: -2_150_000 },
+  ]);
+  db.close();
+});

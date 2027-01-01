@@ -96,10 +96,10 @@ test("an entry, a payment and a receipt are never changed or deleted, whatever t
   assert.throws(() => copy("'y', folio_id, booking_id, kind, '', '', night, 1, id, -amount_kobo"), /UNIQUE|same amount/, "answered once");
 
   const [payment] = db.prepare("SELECT id FROM payments").pluck().all() as [string];
-  const give = (amount: number, to = folioId) => db.prepare("INSERT INTO payment_allocations SELECT 'g' || random(), id, ?, ?, 0, created_by, NULL FROM payments WHERE id = ?").run(to, amount, payment);
+  const give = (amount: number, to = folioId) => db.prepare("INSERT INTO payment_allocations SELECT 'g' || random(), id, ?, ?, 0, created_by, NULL, business_date FROM payments WHERE id = ?").run(to, amount, payment);
   assert.throws(() => give(1), /given out once/);
   assert.throws(() => give(-100_001), /given out once/, "a bill can't give away more than it got");
-  assert.throws(() => db.prepare("INSERT INTO payments (id, amount_kobo, method, reference, business_date, created_at, created_by) SELECT 'z', 1, 'cash', '', '', 0, created_by FROM payments").run(), /needs a receipt/);
+  assert.throws(() => db.prepare("INSERT INTO payments (id, amount_kobo, method, reference, business_date, created_at, created_by) SELECT 'z', 1, 'cash', '', business_date, 0, created_by FROM payments").run(), /needs a receipt/);
   const document = (n: number) => db.prepare("INSERT INTO documents SELECT 'd', kind, ?, 'RCT-X', folio_id, 1, '{}', '', 0, created_by FROM documents WHERE kind = 'receipt' AND n = 1").run(n);
   for (const n of [1, 2, 4]) assert.throws(() => document(n), /skipped or used twice/, `number ${n}`);
   document(3);
