@@ -81,7 +81,7 @@ export const checkOut = command({
     /** Why the guest does not pay for nights after the day they were due to leave. The audit log keeps it. */
     overdueReason: z.union([z.literal(""), Reason]).default(""),
   }),
-  result: z.object({ /** What the guest paid too much. It stays on the bill until a refund is approved. */ owedBackKobo: z.int() }),
+  result: z.object({ /** What the guest paid too much. It stays on the bill until a refund is approved. */ owedBackKobo: z.int(), /** Laundry that is not back yet, and not on the bill. Tell the guest. */ openLaundry: z.array(z.object({ requestId: z.string(), number: z.string(), totalKobo: z.int() })) }),
   refusals: {
     NO_SUCH_BOOKING: 404, NOT_IN_HOUSE: 409,
     /** Unused nights are left. frontOffice.leaveEarly takes them off first. */ EARLY: 409,

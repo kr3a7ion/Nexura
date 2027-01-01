@@ -12,7 +12,7 @@ import { openHotelKey, seal, unseal } from "../src/kernel/hotelKey.ts";
 import { tellLock } from "../src/modules/security/tellLock.ts";
 import { atDesk } from "./desk.ts";
 import { Browser } from "./hotel.ts";
-import { newDatabase } from "./smallHotel.ts";
+import { newDatabase } from "./newDatabase.ts";
 import { ID_CARD, openForStays } from "./stayHotel.ts";
 import { tempDir } from "./tempDir.ts";
 import { doors, quickParts } from "./testParts.ts";

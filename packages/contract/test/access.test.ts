@@ -30,6 +30,10 @@ const WIDER = {
   "approvals.decline": "everyone",
   "approvals.askAgain": "everyone", // only who may give the command that was declined
   "approvals.waiting": "everyone", // each person's own list
+  "housekeeping.confirmFoundItem": "everyone", // the server looks at who was named as the witness
+  "housekeeping.declineFoundItem": "everyone",
+  "housekeeping.toWitness": "everyone", // each person's own list
+  foundItems: "everyone", // so that the witness hears of it: no names
   approvals: "everyone", // the event has no names or amounts
   hotel: "everyone",
   rooms: "everyone",

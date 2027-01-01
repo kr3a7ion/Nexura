@@ -1,14 +1,12 @@
 import * as contract from "@hms/contract/finance/bills";
 import { creditInvoice as creditContract } from "@hms/contract/finance/invoices";
-import { addKobo, formatNaira, mulKobo } from "@hms/contract/money";
+import { addKobo, formatNaira } from "@hms/contract/money";
 import type { z } from "zod";
-import { businessDate } from "../../../kernel/businessDate.ts";
-import { vatOn } from "../../../kernel/tax.ts";
 import { handle, type Context } from "../../../runner/handler.ts";
 import { mustBeWithinCredit } from "../accounts.ts";
 import { billMoney, linesOf } from "../bill.ts";
 import { withVat } from "../corrections.ts";
-import { addEntry } from "../entries.ts";
+import { addCharge, priceOf } from "../entries.ts";
 import { findFolio, getFolio, isOpen, mustBeOpen, type Folio } from "../folios.ts";
 import { credit, invoiceFolio, invoicesOn, toInvoice } from "../invoices.ts";
 import { sayTooMuch, takePayment as take } from "../payments.ts";
@@ -16,13 +14,11 @@ import { sayTooMuch, takePayment as take } from "../payments.ts";
 function charge(context: Context<Omit<typeof contract.postCharge.refusals, "NO_SUCH_BILL" | "NOT_OPEN">>, folio: Folio, input: z.output<typeof contract.postCharge.input>) {
   const { db, refuse } = context;
   const { category, description, quantity, unitKobo } = input;
-  const amountKobo = mulKobo(unitKobo, quantity);
-  const vatKobo = vatOn(db, amountKobo, businessDate(db)!);
-  const totalKobo = addKobo(amountKobo, vatKobo);
+  const { totalKobo, ...price } = priceOf(db, { quantity, unitKobo });
   if (totalKobo !== input.totalKobo) {
     throw refuse("PRICE_CHANGED", `With VAT this comes to ${formatNaira(totalKobo)}. Tell the guest first.`, { details: { totalKobo } });
   }
-  const entryId = addEntry(context, folio.id, { kind: "charge", category, description, bookingId: folio.bookingId, night: null, quantity, amountKobo, vatKobo });
+  const entryId = addCharge(context, folio, { ...price, category, description, quantity });
   if (folio.accountId !== null) mustBeWithinCredit(context, folio.accountId, totalKobo);
   return { entryId, dueKobo: billMoney(db, { folioId: folio.id }).dueKobo };
 }

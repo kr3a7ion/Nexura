@@ -1,12 +1,11 @@
 // Offers a room for each night it is told, to the one guest who waits for that night at this desk. A test runs two at once.
 import readline from "node:readline";
-import { openDatabase } from "../../src/kernel/db.ts";
 import { immediateTransaction } from "../../src/kernel/tx.ts";
 import { makeOffer, readEntries, roomsToOffer } from "../../src/modules/reservations/waitlist.ts";
-import { TODAY } from "../smallHotel.ts";
+import { openQuickly, TODAY } from "../smallHotel.ts";
 
 const [, , file, desk] = process.argv;
-const db = openDatabase(file!);
+const db = openQuickly(file!);
 console.log("ready");
 readline.createInterface({ input: process.stdin }).on("line", (night) => {
   try {

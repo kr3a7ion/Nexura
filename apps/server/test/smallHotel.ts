@@ -1,8 +1,5 @@
 // A hotel's rooms without the server around them, for the functions that hold nights. It must not load
 // vitest, because a program that a test starts uses it too.
-import path from "node:path";
-import { pino } from "pino";
-import { runMigrations } from "../src/kernel/migrate.ts";
 import { openDatabase, type Db } from "../src/kernel/db.ts";
 import { holdForGroup } from "../src/kernel/heldRooms.ts";
 import { addNights } from "../src/kernel/nights.ts";
@@ -23,21 +20,21 @@ export class Refused extends Error {
   }
 }
 
+/**
+ * Does not wait for the disk, which is most of the time of a test with thousands of changes. That loses nothing when a
+ * program is stopped, only when the power goes. The tests of crashes and of the real server open it as the server does.
+ */
+export function openQuickly(file: string): Db {
+  const db = openDatabase(file);
+  db.pragma("synchronous = OFF");
+  return db;
+}
+
 export const contextOf = (db: Db, today = TODAY): RoomContext => ({
   db,
   today,
   refuse: (code, message, extra) => new Refused(code, message, extra?.details) as never,
 });
-
-export function newDatabase(dataDir: string): Db {
-  const db = openDatabase(path.join(dataDir, "hotel.db"));
-  runMigrations(db, {
-    migrationsDir: path.join(import.meta.dirname, "..", "src", "migrations"),
-    backupDir: path.join(dataDir, "backups"),
-    log: pino({ level: "silent" }),
-  });
-  return db;
-}
 
 /** Adds room types with their rooms, such as { Standard: ["101", "102"] }. A type's id is its name, and a room's id its number. */
 export function addRooms(db: Db, types: Record<string, readonly string[]>): void {

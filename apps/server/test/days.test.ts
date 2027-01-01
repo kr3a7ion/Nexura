@@ -51,14 +51,14 @@ test("a week with arrivals, early leavers and two missed days ends with the righ
   checkIn(late, { room: "111" });
   run("finance.postCharge", chargeFor(own(week).id, 200_000));
   at(2, "10:00");
-  assert.deepEqual(checkOut(short), { owedBackKobo: 0 });
+  assert.deepEqual(checkOut(short), { owedBackKobo: 0, openLaundry: [] });
   at(3, "07:00");
   setCleaning("102", "clean");
   // At seven in the morning, with two days open, today's guests come and go.
   const { bookingId: today } = run("frontOffice.walkIn", hotel.walkingIn({ room: "102" }));
   leaveEarly(week);
   const owedBack = NIGHT * 4 - FEE - VAT(200_000);
-  assert.deepEqual(checkOut(week), { owedBackKobo: owedBack });
+  assert.deepEqual(checkOut(week), { owedBackKobo: owedBack, openLaundry: [] });
   assert.equal(see(week).totalKobo, NIGHT * 3 + FEE + VAT(200_000));
   checkOut(company);
   checkOut(late);
@@ -79,7 +79,7 @@ test("a week with arrivals, early leavers and two missed days ends with the righ
   at(4, "00:30");
   assert.deepEqual(close(3), { businessDate: night(4) });
   at(4, "05:00");
-  assert.deepEqual(checkOut(today), { owedBackKobo: 0 });
+  assert.deepEqual(checkOut(today), { owedBackKobo: 0, openLaundry: [] });
   for (const n of [4, 5, 6]) {
     at(n + 1, "01:00");
     close(n);

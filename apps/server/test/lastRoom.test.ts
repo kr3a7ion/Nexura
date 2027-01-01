@@ -3,7 +3,8 @@ import path from "node:path";
 import { test } from "vitest";
 import { addNights } from "../src/kernel/nights.ts";
 import { countNights } from "../src/kernel/roomCount.ts";
-import { addBookings, addRooms, newDatabase, TODAY } from "./smallHotel.ts";
+import { newDatabase } from "./newDatabase.ts";
+import { addBookings, addRooms, TODAY } from "./smallHotel.ts";
 import { tempDir } from "./tempDir.ts";
 import { startDesk } from "./twoDesks.ts";
 

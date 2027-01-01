@@ -5,7 +5,8 @@ import { addNights, nightsBetween } from "../src/kernel/nights.ts";
 import { countNights } from "../src/kernel/roomCount.ts";
 import { dropNights, endStay, giveRoom } from "../src/kernel/roomNights.ts";
 import { releaseGroupRooms } from "../src/kernel/heldRooms.ts";
-import { addBookings, addRooms, closeRoom, contextOf, hold, holdGroup, newDatabase, Refused, TODAY } from "./smallHotel.ts";
+import { newDatabase } from "./newDatabase.ts";
+import { addBookings, addRooms, closeRoom, contextOf, hold, holdGroup, Refused, TODAY } from "./smallHotel.ts";
 import { tempDir } from "./tempDir.ts";
 
 // ── The front end's rule, copied to measure against ───────────────────────────────────────────────

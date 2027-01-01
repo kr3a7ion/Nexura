@@ -5,7 +5,8 @@ import { countNights } from "../src/kernel/roomCount.ts";
 import { extendClosures } from "../src/modules/property/closures.ts";
 import { createParts } from "../src/parts.ts";
 import { openWithRooms } from "./propertyHotel.ts";
-import { addRooms, closeRoom, newDatabase, TODAY } from "./smallHotel.ts";
+import { newDatabase } from "./newDatabase.ts";
+import { addRooms, closeRoom, TODAY } from "./smallHotel.ts";
 import { tempDir } from "./tempDir.ts";
 
 test("closing a room names the bookings it hits; it opens again only when every closure on it has ended", async () => {

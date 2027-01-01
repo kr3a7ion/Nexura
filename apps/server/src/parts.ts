@@ -25,10 +25,14 @@ import { askToSign, showCard } from "./modules/frontOffice/commands/cards.ts";
 import { leavingHandlers } from "./modules/frontOffice/commands/leaving.ts";
 import { stayingHandlers } from "./modules/frontOffice/commands/staying.ts";
 import { frontOfficeReaders } from "./modules/frontOffice/queries.ts";
+import { requestHandlers } from "./modules/guestRequests/commands.ts";
+import { requestReaders } from "./modules/guestRequests/queries.ts";
+import { watchWakeUps } from "./modules/guestRequests/watchWakeUps.ts";
 import { guestHandlers } from "./modules/guests/commands/guests.ts";
 import { guestReaders } from "./modules/guests/queries.ts";
 import { cleaningHandlers } from "./modules/housekeeping/commands/cleaning.ts";
 import { askToEnter, doNotDisturbHandlers } from "./modules/housekeeping/commands/doNotDisturb.ts";
+import { lostFoundHandlers } from "./modules/housekeeping/commands/lostFound.ts";
 import { housekeepingReaders } from "./modules/housekeeping/queries.ts";
 import { watchGuests } from "./modules/housekeeping/watchGuests.ts";
 import { clockReaders, confirmClock } from "./modules/it/clock.ts";
@@ -119,6 +123,8 @@ export function createParts(passwords: Passwords = createPasswords(), wait: Wait
       ...keyHandlers,
       ...cleaningHandlers,
       ...doNotDisturbHandlers,
+      ...lostFoundHandlers,
+      ...requestHandlers,
       ...billingHandlers,
       ...billHandlers,
       ...companyHandlers,
@@ -133,9 +139,9 @@ export function createParts(passwords: Passwords = createPasswords(), wait: Wait
       mergeGuests,
     ],
     reads,
-    readers: [...setupReaders, ...peopleReaders, ...deviceReaders, ...clockReaders, ...backupReaders, ...settingsReaders, ...propertyReaders, ...reservationReaders, ...frontOfficeReaders, ...keyReaders, ...housekeepingReaders, ...signingReaders, ...guestReaders, ...financeReaders, ...approvalReaders],
+    readers: [...setupReaders, ...peopleReaders, ...deviceReaders, ...clockReaders, ...backupReaders, ...settingsReaders, ...propertyReaders, ...reservationReaders, ...frontOfficeReaders, ...keyReaders, ...housekeepingReaders, ...requestReaders, ...signingReaders, ...guestReaders, ...financeReaders, ...approvalReaders],
     topics: TOPICS,
-    jobs: { tidy, extendClosures, endHolds, endSigning, watchGuests, tellLock: tellLock(lock) },
+    jobs: { tidy, extendClosures, endHolds, endSigning, watchGuests, watchWakeUps, tellLock: tellLock(lock) },
     heartbeatMs: 15_000,
   };
 }

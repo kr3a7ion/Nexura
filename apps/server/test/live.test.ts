@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { ServerResponse } from "node:http";
 import net from "node:net";
+import { text } from "node:stream/consumers";
+import { setTimeout as wait } from "node:timers/promises";
+import { EPOCH_HEADER, KEY_HEADER } from "@hms/contract/command";
 import { onTestFinished, test, vi } from "vitest";
 import { openStream, type Message } from "./stream.ts";
 import { tempDir } from "./tempDir.ts";
@@ -174,4 +178,35 @@ test("a failed command tells the screens nothing", async () => {
   const server = await startTestServer(tempDir());
   await send(server, "test.failAfterWriting", { refuse: false });
   assert.equal(countRows(server.db, "events"), 0);
+});
+
+test("the server stops at once while screens are open, but first answers what it was asked", async () => {
+  const server = await startTestServer(tempDir());
+  const stream = await listen(server);
+  await stream.next();
+  const { host, port } = new URL(server.url);
+  const connect = async () => {
+    const socket = net.connect(Number(port), "127.0.0.1");
+    onTestFinished(() => { socket.destroy(); });
+    await once(socket, "connect");
+    return socket;
+  };
+  // A browser can open a connection before it has anything to ask.
+  const [asking, unused] = [await connect(), await connect()];
+  const body = JSON.stringify({ version: 1, name: "Palm View Lodge" });
+  asking.write([
+    "POST /v1/commands/settings.setHotelName HTTP/1.1", `Host: ${host}`, `Origin: ${server.url}`, "X-Test-Person: manager", "Content-Type: application/json",
+    `Content-Length: ${body.length}`, `${KEY_HEADER}: half-sent-key`, `${EPOCH_HEADER}: ${currentEpoch(server.db)}`, "", body.slice(0, 5),
+  ].join("\r\n"));
+  await wait(200);
+  const answer = text(asking);
+  const unusedEnded = once(unused.resume(), "close");
+  const stopped = server.stop();
+  assert.equal(await stream.next(), undefined, "the screen hears that it ended");
+  await wait(200);
+  asking.write(body.slice(5));
+  const answeredAt = performance.now();
+  assert.match(await answer, /^HTTP\/1\.1 200 /);
+  await Promise.all([stopped, unusedEnded]);
+  assert.ok(performance.now() - answeredAt < 1500, "nothing that is only open holds it up");
 });

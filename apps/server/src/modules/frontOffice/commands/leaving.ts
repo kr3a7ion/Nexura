@@ -5,6 +5,7 @@ import { nightsBetween, sayNight } from "../../../kernel/nights.ts";
 import { dropNights, endStay } from "../../../kernel/roomNights.ts";
 import { handle } from "../../../runner/handler.ts";
 import { addEarlyFee, billMoney, foliosOf, postNights, returnUnspent } from "../../finance/public.ts";
+import { closeRequestsOf } from "../../guestRequests/public.ts";
 import { guestLeft } from "../../housekeeping/public.ts";
 import { addBookingNote, changeBooking, mustCost } from "../../reservations/public.ts";
 import { endKeys } from "../../security/public.ts";
@@ -56,8 +57,9 @@ const checkOut = handle(contract.checkOut, ({ bookingId, overdueReason }, contex
     throw refuse("OWED", `${formatNaira(dueKobo)} is still to pay. Take the payment, or let a company pay.`, { details: { folioId: own.id, dueKobo } });
   }
   endKeys(context, bookingId);
+  const openLaundry = closeRequestsOf(context, bookingId);
   guestLeft(context, bookingId, booking.roomId!);
-  return { owedBackKobo: Math.max(0, -dueKobo) };
+  return { owedBackKobo: Math.max(0, -dueKobo), openLaundry };
 });
 
 export const leavingHandlers = [leaveEarly, checkOut];

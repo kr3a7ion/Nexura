@@ -5,7 +5,8 @@ import type { Db } from "../src/kernel/db.ts";
 import { addNights, nightsBetween } from "../src/kernel/nights.ts";
 import { countNights } from "../src/kernel/roomCount.ts";
 import { dropNights, endStay, giveRoom, hitsOf, swapRooms, type RoomContext } from "../src/kernel/roomNights.ts";
-import { addBookings, addRooms, closeRoom, contextOf, hold, newDatabase, Refused, TODAY } from "./smallHotel.ts";
+import { newDatabase } from "./newDatabase.ts";
+import { addBookings, addRooms, closeRoom, contextOf, hold, Refused, TODAY } from "./smallHotel.ts";
 import { tempDir } from "./tempDir.ts";
 
 /** Night 0 is the working day. */
