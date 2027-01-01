@@ -1,11 +1,13 @@
+import fs from "node:fs";
 import path from "node:path";
 import { EPOCH_HEADER, KEY_HEADER } from "@hms/contract/command";
 import { pino, type Logger } from "pino";
 import { onTestFinished } from "vitest";
-import { openDatabase, type Db } from "../src/kernel/db.ts";
+import type { Db } from "../src/kernel/db.ts";
 import type { Parts } from "../src/parts.ts";
 import { startServer } from "../src/server.ts";
 import { putReadyHotel } from "./readyHotel.ts";
+import { openQuickly } from "./smallHotel.ts";
 import { testParts } from "./testParts.ts";
 
 export interface TestServer {
@@ -16,20 +18,28 @@ export interface TestServer {
   stop(): Promise<void>;
 }
 
-const silent = pino({ level: "silent" });
+/** Shows only how long each part of a stop took, and only when it was long. Written directly, because vitest hides what a passing test prints. */
+const quiet = pino({ level: "info" }, {
+  write(line) {
+    const { msg, connectionsMs, jobsMs, databaseMs } = JSON.parse(line);
+    if (Math.max(connectionsMs, jobsMs, databaseMs) > 2000) fs.writeSync(2, `Slow stop: ${line}`);
+  },
+});
 
-export async function startTestServer(dataDir: string, parts: Parts = testParts, log: Logger = silent): Promise<TestServer> {
+export async function startTestServer(dataDir: string, parts: Parts = testParts, log: Logger = quiet): Promise<TestServer> {
   putReadyHotel(dataDir);
   const config = { dataDir, host: "127.0.0.1", port: 0, addresses: [], logLevel: "info" };
   const { port, stop } = await startServer(config, log, parts);
-  const db = openDatabase(path.join(dataDir, "hotel.db"));
+  // The last connection to close writes everything into the main file and waits for the disk. In a test that is this one,
+  // which does not wait, because a busy test computer can hold up a disk for longer than a test may take to end.
+  const db = openQuickly(path.join(dataDir, "hotel.db"));
   let stopped: Promise<void> | undefined;
   const server = {
     url: `http://127.0.0.1:${port}`,
     dataDir,
     db,
     stop: () => {
-      stopped ??= (db.close(), stop());
+      stopped ??= stop().finally(() => db.close());
       return stopped;
     },
   };

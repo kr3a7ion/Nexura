@@ -6,6 +6,7 @@ import { timeOn } from "../src/kernel/businessDate.ts";
 import { immediateTransaction } from "../src/kernel/tx.ts";
 import { watchWakeUps } from "../src/modules/guestRequests/watchWakeUps.ts";
 import { atDesk } from "./desk.ts";
+import { GUEST } from "./propertyHotel.ts";
 import { at, openForStays } from "./stayHotel.ts";
 import { startDesk } from "./twoDesks.ts";
 
@@ -187,7 +188,7 @@ test("a cleaner sees what is for their rooms: the kind, how many and when, and n
   assert.deepEqual(await seenBy(ben, "closedRequests"), [], "what was done in their room is no work of theirs");
   assert.deepEqual((await ada.desk.read("guestRequests/wakeUps")).body.items, []);
   const texts = JSON.stringify([await seenBy(ada), await seenBy(ben)]);
-  for (const word of [guestName, "0803", "Kobo\":1"]) assert.ok(!texts.includes(word), word);
+  for (const word of [guestName, GUEST.phone, "Kobo\":1"]) assert.ok(!texts.includes(word), word);
 });
 
 test("what a guest asked for is in no audit line, event or message to central", async () => {

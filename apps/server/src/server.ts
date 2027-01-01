@@ -77,7 +77,18 @@ export async function startServer(config: Config, log: Logger, parts: Parts = cr
     return isInPlace;
   }
 
+  /** Requests that have no whole answer yet. An open stream is one too. */
+  let unanswered = 0;
+  let stopping = false;
+  /** Browsers keep a connection open for the next request, and would hold up the end for seconds. */
+  const closeWhenAnswered = () => { if (stopping && unanswered === 0) server.closeAllConnections(); };
+
   const server = http.createServer((req, res) => {
+    unanswered++;
+    res.once("close", () => {
+      unanswered--;
+      closeWhenAnswered();
+    });
     if (hotel) return hotel.app(req, res);
     const error = { code: "STARTING", message: "The server is opening the hotel. Try again in a moment.", requestId: crypto.randomUUID() };
     res.writeHead(503, { "content-type": "application/json" }).end(JSON.stringify({ error } satisfies ErrorResponse));
@@ -98,14 +109,21 @@ export async function startServer(config: Config, log: Logger, parts: Parts = cr
   return {
     port,
     async stop() {
+      const from = performance.now();
+      const since = () => Math.round(performance.now() - from);
       // Requests under way may finish, but not for ever.
-      const closed = once(server, "close");
+      const closed = once(server, "close").then(since);
       server.close();
-      const quiet = hotel?.quiet();
+      const quiet = hotel?.quiet().then(since);
+      stopping = true;
+      closeWhenAnswered();
       const patience = setTimeout(() => server.closeAllConnections(), STOP_WAIT_MS);
-      await Promise.all([closed, quiet]);
+      const [connectionsMs, jobsMs] = await Promise.all([closed, quiet]);
       clearTimeout(patience);
+      const databaseFrom = since();
+      // Waits for the disk twice. Windows may end the program here: what was saved is safe, and the next start goes on with it.
       hotel?.close();
+      log.info({ connectionsMs, jobsMs, databaseMs: since() - databaseFrom }, "closed the connections, the jobs and the database");
     },
   };
 }

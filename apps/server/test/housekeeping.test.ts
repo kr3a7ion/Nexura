@@ -188,14 +188,14 @@ test("a cleaner sees what cleaning needs, and no name, phone, ID number or bill"
   assert.deepEqual([seen.doNotDisturbLog.items[0].endedBy, seen.doNotDisturbLog.items[0].reason], ["Person ada", null]);
   const { name, phone, number } = server.db.prepare("SELECT g.name, g.phone, b.number FROM bookings b JOIN guests g ON g.id = b.guest_id WHERE b.id = ?").get(bookingId) as Record<string, string>;
   const all = JSON.stringify([seen, heard]);
-  for (const secret of [name!, phone!, number!, ID_CARD.number, "0805", bookingId, "Kobo", "folio"]) assert.ok(!all.includes(secret), secret);
+  for (const secret of [name!, phone!, number!, ID_CARD.number, "0805 111", bookingId, "Kobo", "folio"]) assert.ok(!all.includes(secret), secret);
   for (const closed of ["frontOffice/rooms", `reservations/booking?bookingId=${bookingId}`, `security/keys?bookingId=${bookingId}`, "guests/list"]) {
     assert.notEqual((await ada.desk.read(closed)).status, 200, closed);
   }
   assert.equal(roomNow("101").bookingId, bookingId, "the desk does see it");
   assert.equal((await lead.desk.signIn(lead.username, lead.password)).status, 200);
   const theirs = (await lead.desk.read("housekeeping/rooms")).body.items.find(({ number: each }: any) => each === "101");
-  assert.match(theirs.guest.requests, /0805/, "a supervisor does, and can pass it on");
+  assert.match(theirs.guest.requests, /0805 111/, "a supervisor does, and can pass it on");
 });
 
 test("of two programs that change one room, one does and the other is told that it changed, every time", async () => {

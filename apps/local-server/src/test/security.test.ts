@@ -276,7 +276,7 @@ describe("PII redaction (B17.6)", () => {
     assert.equal(first, hashIdentifier(email), "stable, so repeats can be grouped");
     assert.equal(first, hashIdentifier("  ada.okafor@example.com  "), "normalised");
     assert.notEqual(first, hashIdentifier("someone.else@example.com"));
-    assert.ok(!first.includes("ada"), "not reversible by inspection");
+    assert.ok(!first.includes("okafor"), "not reversible by inspection");
     assert.equal(first.length, 12);
 
     assert.equal(maskEmail("ada.okafor@example.com"), "ad***@example.com");

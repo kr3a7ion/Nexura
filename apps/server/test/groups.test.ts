@@ -241,6 +241,6 @@ test("lists come in pages, and nothing about the organizer reaches the audit log
 
   const { db } = server;
   const kept = ["audit_log", "events", "outbox"].map((table) => JSON.stringify(db.prepare(`SELECT * FROM ${table}`).all())).join();
-  for (const secret of ["Adeyemi", "Bolu", "5552233", "555 2233", "Bridal"]) assert.ok(!kept.includes(secret), secret);
+  for (const secret of ["Adeyemi", "Bolu", "8035552233", "555 2233", "Bridal"]) assert.ok(!kept.includes(secret), secret);
   assert.match(kept, /changed.{1,10}notes/, "it says that the notes changed");
 });

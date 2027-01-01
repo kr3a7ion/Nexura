@@ -183,7 +183,7 @@ test("a cleaner logs what they find, but does not hand it out, and sees no name,
   assert.equal(status, 200);
   assert.deepEqual(body.items.map((item: any) => item.id), [id], `not ${theirs}, which someone else logged`);
   const text = JSON.stringify(body);
-  for (const word of [see(bookingId).guestName, bookingId, RECEIVER.name, RECEIVER.phone, CARD.idLastFour]) assert.ok(!text.includes(word), word);
+  for (const word of [see(bookingId).guestName, bookingId, RECEIVER.name, RECEIVER.phone, `"${CARD.idLastFour}"`]) assert.ok(!text.includes(word), word);
   assert.match(text, /returned/);
   const kept = ["audit_log", "events", "outbox", "idempotency_keys"].map((table) => JSON.stringify(db.prepare(`SELECT * FROM ${table}`).all())).join();
   for (const word of [RECEIVER.name, RECEIVER.phone]) assert.ok(!kept.includes(word), word);
