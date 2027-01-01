@@ -267,7 +267,7 @@ test("check-in arrives in a hotel with guests who have paid, waiting requests an
   const total = Math.round(1_000_000 * 1.075) + Math.round(450_000 * 1.075);
   run("frontOffice.checkIn", {
     bookingId: "A", version: 1, guest: { name: "Test", phone: "0803 123 4567" }, adults: 1, roomId: "101", totalKobo: total,
-    idCard: { type: "NIN", number: "70123456789", isSeen: true }, payments: [{ amountKobo: total - 1_075_000, method: "cash" }],
+    idCard: { type: "NIN", number: "70123456789", isSeen: true }, signature: "paper", payments: [{ amountKobo: total - 1_075_000, method: "cash" }],
   });
   vi.setSystemTime(timeOn(next, "05:00"));
   assert.deepEqual(run("frontOffice.checkOut", { bookingId: "A" }), { owedBackKobo: 0 });

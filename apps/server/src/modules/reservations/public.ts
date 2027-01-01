@@ -2,4 +2,4 @@
 export { addBookingNote, changeBooking, findBooking, summariesOf, summaryOf, type Booking, type Night } from "./bookings.ts";
 export { depositDue } from "./deposit.ts";
 export { agreedRates, paidByGroup } from "./groups.ts";
-export { mustCost, mustFitIn, placeBooking } from "./newBooking.ts";
+export { findExtras, mustCost, mustFitIn, placeBooking } from "./newBooking.ts";

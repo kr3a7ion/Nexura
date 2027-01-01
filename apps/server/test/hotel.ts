@@ -66,8 +66,8 @@ export class Browser {
     return this.send("people.signIn", { username, password });
   }
 
-  listen(after?: string) {
-    return openStream(this.server.url, { ...this.headers(), ...(after && { "last-event-id": after }) });
+  listen(after?: string, path?: string) {
+    return openStream(this.server.url, { ...this.headers(), ...(after && { "last-event-id": after }) }, path);
   }
 }
 

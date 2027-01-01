@@ -85,7 +85,7 @@
     "/v1/live": {
       "get": {
         "operationId": "live",
-        "description": "Server-sent events: \"reload\", \"access\", \"heartbeat\", and \"change\", whose data has the shape below.",
+        "description": "Server-sent events. \"reload\", \"access\", \"heartbeat\", and \"change\", whose data has the shape below.",
         "parameters": [
           {
             "name": "last-event-id",
@@ -158,6 +158,103 @@
           },
           "403": {
             "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "TOO_MANY_STREAMS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/live/tablet": {
+      "get": {
+        "operationId": "liveTablet",
+        "description": "Server-sent events. For a tablet that is paired with a desk: \"reload\", \"heartbeat\", and \"change\", whose data has the shape below.",
+        "parameters": [
+          {
+            "name": "last-event-id",
+            "in": "header",
+            "required": false,
+            "description": "The id of the last event received.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The stream.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "epoch": {
+                      "type": "string"
+                    },
+                    "seq": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "topic": {
+                      "type": "string"
+                    },
+                    "record": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "at": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "epoch",
+                    "seq",
+                    "topic",
+                    "record",
+                    "id",
+                    "version",
+                    "at"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_PAIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTPS_REQUIRED",
             "content": {
               "application/json": {
                 "schema": {
@@ -3990,6 +4087,11 @@
                         "default": "11:00",
                         "type": "string",
                         "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                      },
+                      "quietHours": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 60
                       }
                     },
                     "additionalProperties": false
@@ -11916,6 +12018,28 @@
                     },
                     "additionalProperties": false
                   },
+                  "signature": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "signatureId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64
+                          }
+                        },
+                        "required": [
+                          "signatureId"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "string",
+                        "const": "paper"
+                      }
+                    ]
+                  },
                   "lowerRoomReason": {
                     "default": "",
                     "type": "string",
@@ -11934,6 +12058,7 @@
                   "adults",
                   "roomId",
                   "idCard",
+                  "signature",
                   "totalKobo"
                 ],
                 "additionalProperties": false
@@ -12007,7 +12132,7 @@
             }
           },
           "404": {
-            "description": "NO_SUCH_BOOKING, NO_SUCH_ROOM, NO_SUCH_ROOM_TYPE, NO_SUCH_GUEST",
+            "description": "NO_SUCH_BOOKING, NO_SUCH_ROOM, NO_SUCH_ROOM_TYPE, NO_SUCH_SIGNATURE, NO_SUCH_GUEST",
             "content": {
               "application/json": {
                 "schema": {
@@ -12017,7 +12142,7 @@
             }
           },
           "409": {
-            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, CLOCK_IN_DOUBT, NOT_IN_HOUSE, CHANGED, NO_ROOM_LEFT, ROOM_TAKEN, ROOM_CLOSED, NO_SINGLE_ROOM, ROOM_OCCUPIED, ROOM_NOT_CLEAN, PRICE_CHANGED, OVER_CREDIT_LIMIT, NOT_ARRIVING, OTHER_NAME, DEPOSIT_DUE",
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, CLOCK_IN_DOUBT, NOT_IN_HOUSE, CHANGED, NO_ROOM_LEFT, ROOM_TAKEN, ROOM_CLOSED, NO_SINGLE_ROOM, ROOM_OCCUPIED, ROOM_NOT_CLEAN, SIGNATURE_STALE, PRICE_CHANGED, OVER_CREDIT_LIMIT, NOT_ARRIVING, OTHER_NAME, DEPOSIT_DUE",
             "content": {
               "application/json": {
                 "schema": {
@@ -12307,6 +12432,28 @@
                       }
                     },
                     "additionalProperties": false
+                  },
+                  "signature": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "signatureId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64
+                          }
+                        },
+                        "required": [
+                          "signatureId"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "string",
+                        "const": "paper"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -12317,7 +12464,8 @@
                   "nights",
                   "totalKobo",
                   "roomId",
-                  "idCard"
+                  "idCard",
+                  "signature"
                 ],
                 "additionalProperties": false
               }
@@ -12402,7 +12550,7 @@
             }
           },
           "404": {
-            "description": "NO_SUCH_ROOM, NO_SUCH_ROOM_TYPE, NO_SUCH_GUEST, NO_SUCH_EXTRA",
+            "description": "NO_SUCH_ROOM, NO_SUCH_ROOM_TYPE, NO_SUCH_GUEST, NO_SUCH_EXTRA, NO_SUCH_SIGNATURE",
             "content": {
               "application/json": {
                 "schema": {
@@ -12412,7 +12560,7 @@
             }
           },
           "409": {
-            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, CLOCK_IN_DOUBT, NO_ROOM_LEFT, ROOM_TAKEN, ROOM_CLOSED, NO_SINGLE_ROOM, NOT_FOR_SALE, NOT_SET_UP, OTHER_NAME, PRICE_CHANGED, ROOM_OCCUPIED, ROOM_NOT_CLEAN",
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, CLOCK_IN_DOUBT, NO_ROOM_LEFT, ROOM_TAKEN, ROOM_CLOSED, NO_SINGLE_ROOM, NOT_FOR_SALE, NOT_SET_UP, OTHER_NAME, PRICE_CHANGED, ROOM_OCCUPIED, ROOM_NOT_CLEAN, SIGNATURE_STALE",
             "content": {
               "application/json": {
                 "schema": {
@@ -13729,6 +13877,1768 @@
           },
           "404": {
             "description": "NO_SUCH_ROOM",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUSY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/commands/signature.setDeskSigning": {
+      "post": {
+        "operationId": "signature.setDeskSigning",
+        "description": "For whoever can open: device-management.",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "description": "A new random value for each press. The same value again gives the first answer.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-hms-epoch",
+            "in": "header",
+            "required": true,
+            "description": "From setup/start, or the part before the colon in the id of the last live event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "deskId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "signsOn": {
+                    "type": "string",
+                    "enum": [
+                      "tablet",
+                      "pad",
+                      "screen"
+                    ]
+                  }
+                },
+                "required": [
+                  "deskId",
+                  "signsOn"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done and saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST, INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED, MUST_CHANGE_PASSWORD, WRONG_ORIGIN, HTTPS_REQUIRED, NOT_YOURS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NO_SUCH_DEVICE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, NO_TABLET, PAD_NOT_READY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUSY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/commands/signature.makePairCode": {
+      "post": {
+        "operationId": "signature.makePairCode",
+        "description": "For whoever can open: device-management.",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "description": "A new random value for each press. The same value again gives the first answer.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-hms-epoch",
+            "in": "header",
+            "required": true,
+            "description": "From setup/start, or the part before the colon in the id of the last live event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "deskId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                },
+                "required": [
+                  "deskId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done and saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "until": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "until"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST, INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED, MUST_CHANGE_PASSWORD, WRONG_ORIGIN, HTTPS_REQUIRED, NOT_YOURS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NO_SUCH_DEVICE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUSY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/commands/signature.pairTablet": {
+      "post": {
+        "operationId": "signature.pairTablet",
+        "description": "Needs no sign-in.",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "description": "A new random value for each press. The same value again gives the first answer.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-hms-epoch",
+            "in": "header",
+            "required": true,
+            "description": "From setup/start, or the part before the colon in the id of the last live event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 20
+                  }
+                },
+                "required": [
+                  "code"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done and saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "desk": {
+                      "type": "string"
+                    },
+                    "hotel": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "desk",
+                    "hotel"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST, INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED, MUST_CHANGE_PASSWORD, WRONG_ORIGIN, HTTPS_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, CODE_ENDED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "WRONG_CODE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUSY, TOO_MANY_TRIES",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/commands/signature.unpairTablet": {
+      "post": {
+        "operationId": "signature.unpairTablet",
+        "description": "For whoever can open: device-management.",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "description": "A new random value for each press. The same value again gives the first answer.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-hms-epoch",
+            "in": "header",
+            "required": true,
+            "description": "From setup/start, or the part before the colon in the id of the last live event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "deskId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                },
+                "required": [
+                  "deskId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done and saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST, INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED, MUST_CHANGE_PASSWORD, WRONG_ORIGIN, HTTPS_REQUIRED, NOT_YOURS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NO_SUCH_DEVICE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, NO_TABLET",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUSY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/commands/signature.askToSign": {
+      "post": {
+        "operationId": "signature.askToSign",
+        "description": "For whoever can open: check-in, walk-in.",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "description": "A new random value for each press. The same value again gives the first answer.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-hms-epoch",
+            "in": "header",
+            "required": true,
+            "description": "From setup/start, or the part before the colon in the id of the last live event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "on": {
+                    "type": "string",
+                    "enum": [
+                      "tablet",
+                      "screen"
+                    ]
+                  },
+                  "stay": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "bookingId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64
+                          }
+                        },
+                        "required": [
+                          "bookingId"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "ratePlanId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64
+                          },
+                          "nights": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 365
+                          },
+                          "extras": {
+                            "default": [],
+                            "maxItems": 50,
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "ratePlanId",
+                          "nights"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "guest": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 120
+                      },
+                      "phone": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 80
+                      },
+                      "email": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 80
+                      },
+                      "nationality": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "address": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "company": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "companyAddress": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "companyTin": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 80
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "idCard": {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "International Passport",
+                          "NIN",
+                          "National ID",
+                          "Driver's Licence",
+                          "Voter's Card"
+                        ]
+                      },
+                      "number": {
+                        "type": "string",
+                        "minLength": 4,
+                        "maxLength": 40
+                      },
+                      "expiresOn": {
+                        "default": null,
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "isSeen": {
+                        "type": "boolean",
+                        "const": true
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "number",
+                      "isSeen"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "adults": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50
+                  },
+                  "children": {
+                    "default": 0,
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 50
+                  },
+                  "roomId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "totalKobo": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "on",
+                  "stay",
+                  "guest",
+                  "idCard",
+                  "adults",
+                  "roomId",
+                  "totalKobo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done and saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "cardHash": {
+                      "type": "string"
+                    },
+                    "card": {
+                      "type": "string"
+                    },
+                    "until": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "requestId",
+                    "cardHash",
+                    "card",
+                    "until"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST, INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED, MUST_CHANGE_PASSWORD, WRONG_ORIGIN, HTTPS_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NO_SUCH_ROOM, NO_SUCH_BOOKING, NO_SUCH_EXTRA",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, CLOCK_IN_DOUBT, NO_TABLET, NOT_ARRIVING, NOT_FOR_SALE, PRICE_CHANGED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUSY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/commands/signature.cancelSigning": {
+      "post": {
+        "operationId": "signature.cancelSigning",
+        "description": "For whoever can open: check-in, walk-in.",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "description": "A new random value for each press. The same value again gives the first answer.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-hms-epoch",
+            "in": "header",
+            "required": true,
+            "description": "From setup/start, or the part before the colon in the id of the last live event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "requestId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                },
+                "required": [
+                  "requestId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done and saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST, INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED, MUST_CHANGE_PASSWORD, WRONG_ORIGIN, HTTPS_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NO_SUCH_REQUEST",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUSY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/commands/signature.reportShown": {
+      "post": {
+        "operationId": "signature.reportShown",
+        "description": "For a tablet that is paired with a desk.",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "description": "A new random value for each press. The same value again gives the first answer.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-hms-epoch",
+            "in": "header",
+            "required": true,
+            "description": "From setup/start, or the part before the colon in the id of the last live event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "requestId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                },
+                "required": [
+                  "requestId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done and saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST, INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN, NOT_PAIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED, MUST_CHANGE_PASSWORD, WRONG_ORIGIN, HTTPS_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, REQUEST_ENDED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUSY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/commands/signature.submitSignature": {
+      "post": {
+        "operationId": "signature.submitSignature",
+        "description": "For a tablet that is paired with a desk.",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "description": "A new random value for each press. The same value again gives the first answer.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-hms-epoch",
+            "in": "header",
+            "required": true,
+            "description": "From setup/start, or the part before the colon in the id of the last live event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "requestId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "cardHash": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "drawing": {
+                    "type": "string",
+                    "maxLength": 60000,
+                    "pattern": "^(M-?\\d{1,4} -?\\d{1,4}(L-?\\d{1,4} -?\\d{1,4})*)+$"
+                  }
+                },
+                "required": [
+                  "requestId",
+                  "cardHash",
+                  "drawing"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done and saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "signatureId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "signatureId"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST, INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN, NOT_PAIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED, MUST_CHANGE_PASSWORD, WRONG_ORIGIN, HTTPS_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, REQUEST_ENDED, WRONG_CARD",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUSY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/commands/signature.signOnScreen": {
+      "post": {
+        "operationId": "signature.signOnScreen",
+        "description": "For whoever can open: check-in, walk-in.",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "description": "A new random value for each press. The same value again gives the first answer.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-hms-epoch",
+            "in": "header",
+            "required": true,
+            "description": "From setup/start, or the part before the colon in the id of the last live event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "requestId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "cardHash": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "drawing": {
+                    "type": "string",
+                    "maxLength": 60000,
+                    "pattern": "^(M-?\\d{1,4} -?\\d{1,4}(L-?\\d{1,4} -?\\d{1,4})*)+$"
+                  }
+                },
+                "required": [
+                  "requestId",
+                  "cardHash",
+                  "drawing"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done and saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "signatureId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "signatureId"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST, INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED, MUST_CHANGE_PASSWORD, WRONG_ORIGIN, HTTPS_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, REQUEST_ENDED, WRONG_CARD",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUSY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/commands/signature.showCard": {
+      "post": {
+        "operationId": "signature.showCard",
+        "description": "For whoever can open: check-in, walk-in, in-house-guests, guest-profiles.",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "description": "A new random value for each press. The same value again gives the first answer.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-hms-epoch",
+            "in": "header",
+            "required": true,
+            "description": "From setup/start, or the part before the colon in the id of the last live event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "bookingId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                },
+                "required": [
+                  "bookingId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done and saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "method": {
+                      "type": "string",
+                      "enum": [
+                        "tablet",
+                        "pad",
+                        "screen",
+                        "paper"
+                      ]
+                    },
+                    "drawing": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "askedAt": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "shownAt": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "signedAt": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "takenBy": {
+                      "type": "string"
+                    },
+                    "desk": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "tablet": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "card": {
+                      "type": "string"
+                    },
+                    "cardHash": {
+                      "type": "string"
+                    },
+                    "changed": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "room": {
+                              "type": "string"
+                            },
+                            "to": {
+                              "type": "string"
+                            },
+                            "leavesBy": {
+                              "type": "string"
+                            },
+                            "totalKobo": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "room",
+                            "to",
+                            "leavesBy",
+                            "totalKobo"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "payments": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "amountKobo": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "method": {
+                            "type": "string"
+                          },
+                          "at": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "isAfterSigning": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "amountKobo",
+                          "method",
+                          "at",
+                          "isAfterSigning"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "method",
+                    "drawing",
+                    "askedAt",
+                    "shownAt",
+                    "signedAt",
+                    "takenBy",
+                    "desk",
+                    "tablet",
+                    "card",
+                    "cardHash",
+                    "changed",
+                    "payments"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST, INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED, MUST_CHANGE_PASSWORD, WRONG_ORIGIN, HTTPS_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NO_SUCH_BOOKING, NO_SIGNATURE",
             "content": {
               "application/json": {
                 "schema": {
@@ -18407,6 +20317,11 @@
                           "default": "11:00",
                           "type": "string",
                           "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                        },
+                        "quietHours": {
+                          "default": "",
+                          "type": "string",
+                          "maxLength": 60
                         }
                       },
                       "additionalProperties": false
@@ -20107,6 +22022,22 @@
                             "ratePlanId": {
                               "type": "string"
                             },
+                            "signedOn": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "tablet",
+                                    "pad",
+                                    "screen",
+                                    "paper"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "nightList": {
                               "type": "array",
                               "items": {
@@ -20375,6 +22306,7 @@
                             "paidKobo",
                             "dueKobo",
                             "ratePlanId",
+                            "signedOn",
                             "nightList",
                             "extras",
                             "bills",
@@ -24346,6 +26278,475 @@
           },
           "403": {
             "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/signature/desks": {
+      "get": {
+        "operationId": "signature.desks",
+        "description": "For whoever can open: device-management.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "deskId": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "signsOn": {
+                            "type": "string",
+                            "enum": [
+                              "tablet",
+                              "pad",
+                              "screen"
+                            ]
+                          },
+                          "tablet": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "pairedAt": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "isSilent": {
+                                    "type": "boolean"
+                                  },
+                                  "battery": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "pairedAt",
+                                  "isSilent",
+                                  "battery"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "deskId",
+                          "name",
+                          "signsOn",
+                          "tablet"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/signature/desk": {
+      "get": {
+        "operationId": "signature.desk",
+        "description": "For whoever can open: check-in, walk-in.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "desk": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "deskId": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "deskId",
+                            "name"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "signsOn": {
+                      "type": "string",
+                      "enum": [
+                        "tablet",
+                        "pad",
+                        "screen"
+                      ]
+                    },
+                    "tablet": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "pairedAt": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "isSilent": {
+                              "type": "boolean"
+                            },
+                            "battery": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "pairedAt",
+                            "isSilent",
+                            "battery"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "request": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "on": {
+                              "type": "string",
+                              "enum": [
+                                "tablet",
+                                "pad",
+                                "screen"
+                              ]
+                            },
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "sent",
+                                "reading",
+                                "signed",
+                                "cancelled",
+                                "ended"
+                              ]
+                            },
+                            "cardHash": {
+                              "type": "string"
+                            },
+                            "askedAt": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "until": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "signature": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "drawing": {
+                                      "type": "string"
+                                    },
+                                    "signedAt": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "drawing",
+                                    "signedAt"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "on",
+                            "state",
+                            "cardHash",
+                            "askedAt",
+                            "until",
+                            "signature"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "desk",
+                    "signsOn",
+                    "tablet",
+                    "request"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/signature/tablet": {
+      "get": {
+        "operationId": "signature.tablet",
+        "description": "For a tablet that is paired with a desk.",
+        "parameters": [
+          {
+            "name": "battery",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "desk": {
+                      "type": "string"
+                    },
+                    "hotel": {
+                      "type": "string"
+                    },
+                    "request": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "card": {
+                              "type": "string"
+                            },
+                            "cardHash": {
+                              "type": "string"
+                            },
+                            "until": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "card",
+                            "cardHash",
+                            "until"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "desk",
+                    "hotel",
+                    "request"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_PAIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTPS_REQUIRED",
             "content": {
               "application/json": {
                 "schema": {

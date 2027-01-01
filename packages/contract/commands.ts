@@ -30,6 +30,9 @@ import {
 import { showCode } from "./security/keys.ts";
 import { setBookingPolicy, setExtras, setHotelDetails } from "./settings/hotel.ts";
 import { setHotelName } from "./settings/setHotelName.ts";
+import {
+  askToSign, cancelSigning, makePairCode, pairTablet, reportShown, setDeskSigning, showCard, signOnScreen, submitSignature, unpairTablet,
+} from "./signature/signing.ts";
 import { createOwner, finish, setBusinessDate, setDepartments, setRooms } from "./setup/setup.ts";
 
 /** Every command there is. The server does not start unless it can carry out each one. */
@@ -47,6 +50,7 @@ export const commands: readonly Command[] = [
   holdGroup, changeGroup, changeGroupRooms, pickUpGroupRoom, releaseGroup, cancelGroup,
   addToWaitlist, changeWaitlistEntry, moveOnWaitlist, noteWaitlistCall, removeFromWaitlist, offerRoom, endOffer, bookFromWaitlist,
   checkIn, walkIn, checkOut, leaveEarly, extendStay, moveRoom, setLateCheckout, addStayNote, showCode, setCleaning,
+  setDeskSigning, makePairCode, pairTablet, unpairTablet, askToSign, cancelSigning, reportShown, submitSignature, signOnScreen, showCard,
   postCharge, postLateCharge, takePayment, moveCharges, billCompany, issueInvoice, openAccount, changeAccount,
   giveDiscount, voidCharge, askRefund, markRefundPaid, closeDay,
   approve, decline, askAgain, setApprovers,

@@ -7,10 +7,15 @@ import type { Context } from "../../runner/handler.ts";
 
 const LONG_ENOUGH = 8;
 
-export function recordIdCard({ db, now, person }: Pick<Context, "db" | "now" | "person">, bookingId: string, { type, number, expiresOn }: IdCard): void {
+/** What may be shown of a number. Nothing of a short one, because four digits would be most of it. */
+export function lastFourOf(number: Secret): string {
   const text = number.reveal();
+  return text.length >= LONG_ENOUGH ? text.slice(-4) : "";
+}
+
+export function recordIdCard({ db, now, person }: Pick<Context, "db" | "now" | "person">, bookingId: string, { type, number, expiresOn }: IdCard): void {
   db.prepare("INSERT INTO guest_ids (booking_id, type, sealed_number, last_four, expires_on, seen_at, seen_by) VALUES (?, ?, ?, ?, ?, ?, ?)")
-    .run(bookingId, type, seal(db, number), text.length >= LONG_ENOUGH ? text.slice(-4) : "", expiresOn, now, person.personId);
+    .run(bookingId, type, seal(db, number), lastFourOf(number), expiresOn, now, person.personId);
 }
 
 const LATEST = "FROM guest_ids i JOIN bookings b ON b.id = i.booking_id WHERE b.guest_id = ? ORDER BY i.seen_at DESC LIMIT 1";

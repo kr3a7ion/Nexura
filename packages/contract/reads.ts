@@ -18,6 +18,7 @@ import { booking, bookings, endQuote, rateQuote, search, toAssign } from "./rese
 import { waitlist } from "./reservations/waitlist.ts";
 import { keys } from "./security/keys.ts";
 import { hotel } from "./settings/hotel.ts";
+import { desk, desks, tablet } from "./signature/signing.ts";
 import { start } from "./setup/setup.ts";
 
 /** Everything a screen can read, apart from the live stream and the server's health. */
@@ -25,6 +26,6 @@ export const reads: readonly Read[] = [
   start, me, staff, roles, devices, clock, hotel,
   roomTypes, rooms, ratePlans, rateCalendar, quote, availability, closures, taxes,
   bookings, booking, search, toAssign, endQuote, rateQuote, groups, group, groupQuote, holds, waitlist, guests, guest,
-  today, roomStates, roomsFor, extendQuote, earlyQuote, keys,
+  today, roomStates, roomsFor, extendQuote, earlyQuote, keys, desks, desk, tablet,
   bill, documents, document, accounts, refundsToPay, openDay, closedDays, waiting, forBill, approvers,
 ];

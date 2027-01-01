@@ -45,6 +45,7 @@
     "./security/keys": "./security/keys.ts",
     "./settings/hotel": "./settings/hotel.ts",
     "./settings/setHotelName": "./settings/setHotelName.ts",
+    "./signature/signing": "./signature/signing.ts",
     "./setup/setup": "./setup/setup.ts"
   },
   "dependencies": {

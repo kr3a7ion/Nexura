@@ -38,7 +38,7 @@ export function issue({ db, now, person, changed }: Writing, folio: Folio, total
   const n = nextNumber(db, kind);
   const number = `${PREFIX[kind]}-${String(n).padStart(5, "0")}`;
   const { name, details } = readHotel(db);
-  const { checkInTime: _, checkOutTime: __, ...printed } = details;
+  const { checkInTime: _, checkOutTime: __, quietHours: ___, ...printed } = details;
   const day = businessDate(db)!;
   const content = {
     ...body,

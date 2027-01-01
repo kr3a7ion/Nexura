@@ -18,6 +18,8 @@ export const HotelDetails = z.strictObject({
   bankAccountNo: BankAccountNumber,
   checkInTime: ClockTime.default("14:00"),
   checkOutTime: ClockTime.default("11:00"),
+  /** Such as "10 PM to 7 AM". On the registration card, when it is filled in. */
+  quietHours: z.string().trim().max(60).default(""),
 });
 export type HotelDetails = z.output<typeof HotelDetails>;
 

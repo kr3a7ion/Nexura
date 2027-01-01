@@ -11,6 +11,7 @@ import { vatOn } from "../../kernel/tax.ts";
 import { answer } from "../../runner/reader.ts";
 import { billMoney, extrasOn, findFolio, foliosOf, groupFolioOf, payerNameOf, payerOf, paymentsOn, quoteRate, type Folio } from "../finance/public.ts";
 import { nameKey, phonePart } from "../guests/public.ts";
+import { signedOn } from "../signature/public.ts";
 import { findBooking, summariesOf, summaryOf } from "./bookings.ts";
 import { depositDue } from "./deposit.ts";
 import { endingFee, owedBack } from "./endings.ts";
@@ -65,6 +66,7 @@ const booking = answer(contract.booking, ({ bookingId }, { db }) => {
     booking: {
       ...summary,
       ratePlanId: found.ratePlanId,
+      signedOn: signedOn(db, bookingId),
       nightList,
       extras: extrasOn(db, { bookingId }, ["planned", "posted", "dropped"]).map(({ description, amountKobo, vatKobo }) => ({ name: description, priceKobo: amountKobo, vatKobo })),
       bills,

@@ -256,7 +256,7 @@ test("the commands that wait for a sure day", () => {
   assert.deepEqual(commands.filter(({ needsToday }) => needsToday).map(({ name }) => name).sort(), [
     "finance.closeDay", "frontOffice.checkIn", "frontOffice.checkOut", "frontOffice.extendStay", "frontOffice.leaveEarly", "frontOffice.moveRoom",
     "frontOffice.setLateCheckout", "frontOffice.walkIn", "property.closeRoom", "property.reopenRoom", "reservations.cancelBooking",
-    "reservations.changeDates", "reservations.markNoShow", "reservations.offerRoom", "setup.setBusinessDate",
+    "reservations.changeDates", "reservations.markNoShow", "reservations.offerRoom", "setup.setBusinessDate", "signature.askToSign",
   ]);
 });
 

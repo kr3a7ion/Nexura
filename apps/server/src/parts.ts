@@ -17,6 +17,7 @@ import { closeDay } from "./modules/finance/commands/closeDay.ts";
 import { correctionHandlers, giveDiscount, voidCharge } from "./modules/finance/commands/corrections.ts";
 import { financeReaders } from "./modules/finance/queries.ts";
 import { arrivingHandlers } from "./modules/frontOffice/commands/arriving.ts";
+import { askToSign, showCard } from "./modules/frontOffice/commands/cards.ts";
 import { leavingHandlers } from "./modules/frontOffice/commands/leaving.ts";
 import { stayingHandlers } from "./modules/frontOffice/commands/staying.ts";
 import { frontOfficeReaders } from "./modules/frontOffice/queries.ts";
@@ -51,6 +52,10 @@ import { reservationReaders } from "./modules/reservations/queries.ts";
 import { keyHandlers } from "./modules/security/commands/keys.ts";
 import { keyReaders } from "./modules/security/queries.ts";
 import { tellLock } from "./modules/security/tellLock.ts";
+import { signingHandlers } from "./modules/signature/commands/signing.ts";
+import { endSigning } from "./modules/signature/endSigning.ts";
+import { signingReaders } from "./modules/signature/queries.ts";
+import { createTabletAccess } from "./modules/signature/tabletAccess.ts";
 import { hotelHandlers } from "./modules/settings/commands/hotel.ts";
 import { setHotelName } from "./modules/settings/commands/setHotelName.ts";
 import { settingsReaders } from "./modules/settings/queries.ts";
@@ -77,7 +82,7 @@ export function createParts(passwords: Passwords = createPasswords(), wait: Wait
   const prove = createProve(passwords, wait);
   return {
     clock: openClock,
-    access: createAccess,
+    access: (db, now) => ({ ...createAccess(db, now), tabletOf: createTabletAccess(db) }),
     declared: commands,
     handlers: [
       ...setupHandlers(passwords),
@@ -97,6 +102,9 @@ export function createParts(passwords: Passwords = createPasswords(), wait: Wait
       ...endingHandlers,
       ...groupHandlers,
       ...arrivingHandlers,
+      askToSign,
+      showCard,
+      ...signingHandlers,
       ...stayingHandlers,
       ...leavingHandlers,
       ...keyHandlers,
@@ -114,9 +122,9 @@ export function createParts(passwords: Passwords = createPasswords(), wait: Wait
       mergeGuests,
     ],
     reads,
-    readers: [...setupReaders, ...peopleReaders, ...deviceReaders, ...clockReaders, ...settingsReaders, ...propertyReaders, ...reservationReaders, ...frontOfficeReaders, ...keyReaders, ...guestReaders, ...financeReaders, ...approvalReaders],
+    readers: [...setupReaders, ...peopleReaders, ...deviceReaders, ...clockReaders, ...settingsReaders, ...propertyReaders, ...reservationReaders, ...frontOfficeReaders, ...keyReaders, ...signingReaders, ...guestReaders, ...financeReaders, ...approvalReaders],
     topics: TOPICS,
-    jobs: { tidy, extendClosures, endHolds, tellLock: tellLock(lock) },
+    jobs: { tidy, extendClosures, endHolds, endSigning, tellLock: tellLock(lock) },
     heartbeatMs: 15_000,
   };
 }

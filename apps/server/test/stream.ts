@@ -4,10 +4,10 @@ import { onTestFinished } from "vitest";
 export interface Message { id?: string; event: string; data: any }
 
 /** Reads the live stream the way a browser does. */
-export async function openStream(url: string, headers: Record<string, string>) {
+export async function openStream(url: string, headers: Record<string, string>, path = "live") {
   const cut = new AbortController();
   onTestFinished(() => cut.abort());
-  const res = await fetch(`${url}/v1/live`, { headers, signal: cut.signal });
+  const res = await fetch(`${url}/v1/${path}`, { headers, signal: cut.signal });
   assert.equal(res.status, 200);
   assert.match(res.headers.get("content-type") ?? "", /^text\/event-stream/);
 

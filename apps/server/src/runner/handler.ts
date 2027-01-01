@@ -4,7 +4,7 @@ import type { z } from "zod";
 import type { AppError, Extra } from "../kernel/appError.ts";
 import type { Clock } from "../kernel/clock.ts";
 import type { Db } from "../kernel/db.ts";
-import type { Identity } from "./access.ts";
+import type { Identity, TabletIdentity } from "./access.ts";
 import type { Change } from "./changes.ts";
 
 /** What a handler knows of the request. */
@@ -14,6 +14,10 @@ export interface Caller<R extends Refusals = Refusals> {
   clock: Clock;
   /** Who asks. Reading it in a public command is a fault, because nobody has signed in. */
   readonly person: Identity;
+  /** Which tablet asks. Only in a command for tablets. */
+  readonly tablet: TabletIdentity;
+  /** The session of the browser it comes from, also in a public command. */
+  sessionId: string | null;
   /** The registered device it comes from. */
   deviceId: string | null;
   /** Makes one of the refusals the command declared. Throw it: everything is undone. */

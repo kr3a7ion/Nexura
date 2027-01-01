@@ -33,7 +33,7 @@ async function openTwoDesks() {
   const winners = new Set<number>();
   async function both(n: number, [first, second]: readonly [string, string]): Promise<string[]> {
     const form = (bookingId: string) => JSON.stringify({ name: "frontOffice.checkIn", input: {
-      bookingId, version: 1, guest: { name: "Test", phone: "0803 123 4567" }, adults: 1, roomId: rooms[n], idCard: ID_CARD,
+      bookingId, version: 1, guest: { name: "Test", phone: "0803 123 4567" }, adults: 1, roomId: rooms[n], idCard: ID_CARD, signature: "paper",
       payments: [{ amountKobo: 1075, method: "cash" }], totalKobo: 1075,
     } });
     const answers = Promise.all(desks.map(({ answer }) => answer()));

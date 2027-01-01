@@ -20,6 +20,7 @@ export const cleaner = person("p-2", ["hk-board"]);
 export const testAccess: Access = {
   identify: (req) => ({ manager, cleaner })[String(req.headers["x-test-person"])] ?? null,
   deviceOf: () => null,
+  tabletOf: () => null,
 };
 
 export const quickPasswords = () => createPasswords({ memoryCost: 8, timeCost: 1, parallelism: 1 });

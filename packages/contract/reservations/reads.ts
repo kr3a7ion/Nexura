@@ -55,6 +55,8 @@ export const booking = read({
   result: z.object({
     booking: BookingSummary.extend({
       ratePlanId: z.string(),
+      /** How the guest signed the registration card. "paper": look for the printed one. Null before check-in. */
+      signedOn: z.enum(["tablet", "pad", "screen", "paper"]).nullable(),
       nightList: z.array(z.object({
         night: z.string(), roomId: z.string().nullable(), rateKobo: z.int(), vatKobo: z.int(),
         charge: z.enum(["planned", "posted"]),

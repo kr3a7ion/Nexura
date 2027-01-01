@@ -46,6 +46,8 @@ export function mustBeReady({ db, refuse }: Refusing<"ROOM_OCCUPIED" | "ROOM_NOT
   if (!isReady(db, roomId)) throw refuse("ROOM_NOT_CLEAN", `Room ${number} is not clean yet. Choose another room.`, { field: "roomId" });
 }
 
+/** The time of the last day by which a guest leaves. */
+export const timeToLeave = (db: Db, { leavesBy }: Pick<Booking, "leavesBy">): string => leavesBy ?? readHotel(db).details.checkOutTime;
+
 /** When the keys of a stay stop by themselves. */
-export const keysEnd = (db: Db, { departure, leavesBy }: Pick<Booking, "departure" | "leavesBy">): number =>
-  timeOn(departure, leavesBy ?? readHotel(db).details.checkOutTime);
+export const keysEnd = (db: Db, stay: Pick<Booking, "departure" | "leavesBy">): number => timeOn(stay.departure, timeToLeave(db, stay));

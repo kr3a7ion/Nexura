@@ -11,6 +11,10 @@ const WIDER = {
   "setup.createOwner": "public", // works once, on an empty server
   "people.signIn": "public",
   "people.useResetCode": "public",
+  "signature.pairTablet": "public", // the code is the proof, and the tablet can then only show and return cards
+  "signature.reportShown": "tablet",
+  "signature.submitSignature": "tablet",
+  "signature.tablet": "tablet",
   "people.signOut": "self",
   "people.changePassword": "self",
   "people.makeResetCode": "self",

@@ -2,7 +2,7 @@ import * as contract from "@hms/contract/people/signIn";
 import { handle, handlePrepared, type Handler } from "../../../runner/handler.ts";
 import type { Passwords } from "../passwords.ts";
 import { changePerson, setPassword } from "../people.ts";
-import { endSessions, SESSION_COOKIE, startSession } from "../sessions.ts";
+import { endSessions, endSession, startSession } from "../sessions.ts";
 import { mustBeStrong, proveOwn, userNamed, userOf, WRONG_CURRENT } from "../signingIn.ts";
 import type { Prove } from "../tries.ts";
 
@@ -32,9 +32,8 @@ export function signInHandlers(passwords: Passwords, prove: Prove): Handler[] {
     },
   );
 
-  const signOut = handle(contract.signOut, (_input, { db, person, setCookie }) => {
-    db.prepare("DELETE FROM sessions WHERE id = ?").run(person.sessionId);
-    setCookie(SESSION_COOKIE, null);
+  const signOut = handle(contract.signOut, (_input, context) => {
+    endSession(context);
     return {};
   });
 

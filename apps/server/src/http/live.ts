@@ -4,7 +4,7 @@ import type { Request, RequestHandler, Response } from "express";
 import type { Logger } from "pino";
 import { AppError } from "../kernel/appError.ts";
 import type { Db } from "../kernel/db.ts";
-import { admit, mayOpen, type Access, type Identity } from "../runner/access.ts";
+import { admit, asker, mayOpen, type Access } from "../runner/access.ts";
 
 const AT_ONCE = 500;
 /** One tab holds the stream for the others, so this is a person at ten computers. */
@@ -21,23 +21,32 @@ export interface LiveOptions {
 
 export interface Live {
   route: RequestHandler;
+  /** For a tablet: only the news of its own desk. */
+  tabletRoute: RequestHandler;
   /** Sends what was saved since the last time. */
   wake(): void;
   /** Ends every stream. */
   stop(): void;
 }
 
+/** Who is at the other end, and what is for them. */
+interface Listener {
+  id: string;
+  /** What a person can open now. */
+  access: string;
+  hears(event: LiveChange): boolean;
+}
+
 interface Stream {
-  req: Request;
   res: Response;
-  personId: string;
-  /** What the person could open when it was last looked at. */
+  /** Asked again each time. Null ends the stream. */
+  find(): Listener | null;
+  listenerId: string;
+  /** As it was when it was last looked at. */
   access: string;
   /** The last event this screen was offered. */
   seq: number;
 }
-
-const accessOf = ({ role, level, screens }: Identity) => JSON.stringify([role, level, ...screens]);
 
 const ACCESS_CHANGED = "event: access\ndata: {}\n\n";
 
@@ -50,6 +59,22 @@ export function createLive({ db, log, epoch, access, topics, heartbeatMs }: Live
   const lastSeq = db.prepare("SELECT coalesce(max(seq), 0) FROM sqlite_sequence WHERE name = 'events'").pluck();
   const oldestSeq = db.prepare("SELECT min(seq) FROM events").pluck();
 
+  function findPerson(req: Request): Listener | null {
+    const person = access.identify(req);
+    if (!person) return null;
+    const { personId, role, level, screens } = person;
+    return {
+      id: personId,
+      access: JSON.stringify([role, level, ...screens]),
+      hears: ({ topic }) => Object.hasOwn(topics, topic) && mayOpen(person, topics[topic]),
+    };
+  }
+
+  function findTablet(req: Request): Listener | null {
+    const tablet = access.tabletOf(req);
+    return tablet && { id: tablet.tabletId, access: "", hears: ({ topic, id }) => topic === "signing" && id === tablet.deskId };
+  }
+
   /** Where a screen left off, or null when it cannot simply go on from there. */
   function placeOf(req: Request): number | null {
     const [, theirEpoch, theirSeq] = /^(.+):(\d{1,15})$/.exec(req.get("last-event-id") ?? "") ?? [];
@@ -61,13 +86,12 @@ export function createLive({ db, log, epoch, access, topics, heartbeatMs }: Live
   }
 
   function sendNew(stream: Stream): void {
-    const { req, res } = stream;
+    const { res } = stream;
     // Also when there is nothing to tell: the change may have been that this person's session ended.
-    const person = access.identify(req);
-    if (!person) return end(stream);
-    const now = accessOf(person);
-    if (now !== stream.access) {
-      stream.access = now;
+    const listener = stream.find();
+    if (!listener) return end(stream);
+    if (listener.access !== stream.access) {
+      stream.access = listener.access;
       res.write(ACCESS_CHANGED);
     }
     // A slow screen gets the rest when it has taken in what was sent.
@@ -76,7 +100,7 @@ export function createLive({ db, log, epoch, access, topics, heartbeatMs }: Live
       if (events.length === 0) return;
       for (const event of events) {
         stream.seq = event.seq;
-        if (!Object.hasOwn(topics, event.topic) || !mayOpen(person, topics[event.topic])) continue;
+        if (!listener.hears(event)) continue;
         res.write(`id: ${epoch}:${event.seq}\nevent: change\ndata: ${JSON.stringify(event)}\n\n`);
       }
     }
@@ -90,7 +114,7 @@ export function createLive({ db, log, epoch, access, topics, heartbeatMs }: Live
   }
 
   function beat(stream: Stream): void {
-    if (!access.identify(stream.req)) end(stream);
+    if (!stream.find()) end(stream);
     // It took in nothing for a whole beat. It can come back for the rest.
     else if (stream.res.writableNeedDrain) stream.res.destroy();
     else stream.res.write("event: heartbeat\ndata: {}\n\n");
@@ -109,23 +133,26 @@ export function createLive({ db, log, epoch, access, topics, heartbeatMs }: Live
 
   const timer = setInterval(() => streams.forEach((stream) => guarded(beat, stream)), heartbeatMs).unref();
 
+  const routeFor = (callers: "everyone" | "tablet", find: (req: Request) => Listener | null): RequestHandler => (req, res) => {
+    admit(asker(access, req), callers);
+    const listener = find(req)!;
+    if ([...streams].filter(({ listenerId }) => listenerId === listener.id).length >= PER_PERSON) {
+      throw new AppError(429, "TOO_MANY_STREAMS", "You are signed in on too many screens. Close one of them first.");
+    }
+    res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
+    const place = placeOf(req);
+    const stream: Stream = { res, find: () => find(req), listenerId: listener.id, access: listener.access, seq: place ?? (lastSeq.get() as number) };
+    if (place === null) res.write(`id: ${epoch}:${stream.seq}\nevent: reload\ndata: {}\n\n`);
+    else if (callers === "everyone") res.write(ACCESS_CHANGED);
+    streams.add(stream);
+    res.on("drain", () => guarded(sendNew, stream));
+    res.on("close", () => streams.delete(stream));
+    guarded(sendNew, stream);
+  };
+
   return {
-    route(req, res) {
-      const person = admit(() => access.identify(req), "everyone")!;
-      const { personId } = person;
-      if ([...streams].filter((stream) => stream.personId === personId).length >= PER_PERSON) {
-        throw new AppError(429, "TOO_MANY_STREAMS", "You are signed in on too many screens. Close one of them first.");
-      }
-      res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
-      const place = placeOf(req);
-      const stream: Stream = { req, res, personId, access: accessOf(person), seq: place ?? (lastSeq.get() as number) };
-      if (place === null) res.write(`id: ${epoch}:${stream.seq}\nevent: reload\ndata: {}\n\n`);
-      else res.write(ACCESS_CHANGED);
-      streams.add(stream);
-      res.on("drain", () => guarded(sendNew, stream));
-      res.on("close", () => streams.delete(stream));
-      guarded(sendNew, stream);
-    },
+    route: routeFor("everyone", findPerson),
+    tabletRoute: routeFor("tablet", findTablet),
     wake() {
       for (const stream of streams) guarded(sendNew, stream);
     },

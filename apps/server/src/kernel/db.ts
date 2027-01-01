@@ -13,5 +13,7 @@ export function openDatabase(file: string): Db {
   db.pragma("foreign_keys = ON");
   // Without this, INSERT OR REPLACE deletes a row of the ledger or the audit log, and no trigger stops it.
   db.pragma("recursive_triggers = ON");
+  // What is deleted is written over, so the details of a guest do not stay behind in the file.
+  db.pragma("secure_delete = ON");
   return db;
 }
