@@ -110,7 +110,7 @@ test("a move is refused when the line has gone, is invoiced or is not for that g
 
 test("the credit limit counts the nights to come, and holds with two desks at once", async () => {
   const { desk, finance, night, plan, stay, toCompany, chargeFor, charge, pay, show, openAccount, billOf, linesOn } = await openForBills(NIGHT * 3);
-  const accounts = async () => accountsRead.result.parse((await desk.read("finance/accounts")).body).items;
+  const accounts = async () => accountsRead.result.parse((await finance.read("finance/accounts")).body).items;
   const stays = [];
   for (let n = 0; n < 6; n++) stays.push(await stay({ arrival: night(n * 3), nights: 2 }));
   const orders = await Promise.all(stays.map(({ bookingId }) => toCompany(bookingId)));
@@ -139,7 +139,7 @@ test("the credit limit counts the nights to come, and holds with two desks at on
   const longer = { bookingId, version: 2, arrival: night(20), nights: 2, ratePlanId: plan, totalKobo: told * 2 };
   assert.equal(await desk.refused("reservations.changeDates", longer), "OVER_CREDIT_LIMIT");
   const { version: v } = (await accounts()).find(({ id }) => id === small)!;
-  await finance.do("finance.changeAccount", { accountId: small, version: v, name: "Aso Ltd", contact: "Desk", creditLimitKobo: VAT(900_000) });
+  await finance.do("finance.changeAccount", { accountId: small, version: v, name: "Aso Ltd", contact: "Desk", termsDays: 30, creditLimitKobo: VAT(900_000) });
   await desk.do("reservations.changeDates", longer);
   assert.deepEqual([(await billOf(theirs)).totalKobo, (await billOf(own)).totalKobo, (await show(bookingId)).totalKobo], [VAT(900_000), NIGHT * 2, told * 2]);
   const { owedKobo, bills } = (await accounts()).find(({ id }) => id === small)!;
@@ -155,12 +155,12 @@ test("only Finance opens an account, one for each company, and its contact stays
   for (const wrong of [{ name: "" }, { contact: "" }, { creditLimitKobo: 0 }, { creditLimitKobo: 1.5 }, { tin: "x" }]) {
     assert.equal(await finance.refused("finance.openAccount", { ...details, name: "New", ...wrong }), "INVALID_INPUT");
   }
-  const change = { ...details, accountId, version: 1, creditLimitKobo: 1 };
+  const change = { ...details, accountId, version: 1, termsDays: 30, creditLimitKobo: 1 };
   assert.equal(await finance.refused("finance.changeAccount", { ...change, name: "ZUMA Ltd" }), "ALREADY_THERE");
   assert.deepEqual(await finance.do("finance.changeAccount", change), { version: 2 });
   assert.equal(await finance.refused("finance.changeAccount", change), "CHANGED");
   assert.equal(await finance.refused("finance.changeAccount", { ...change, name: "New", accountId: "nobody" }), "NO_SUCH_ACCOUNT");
-  const { items } = (await desk.read("finance/accounts")).body;
+  const { items } = (await finance.read("finance/accounts")).body;
   assert.deepEqual(items.map(({ number, name, owedKobo }: any) => [number, name, owedKobo]), [["CL-002", "Shell Nigeria", 0], ["CL-001", "Zuma Ltd", 0]]);
   const kept = ["audit_log", "events", "outbox"].map((table) => JSON.stringify(server.db.prepare(`SELECT * FROM ${table}`).all())).join();
   assert.ok(!kept.includes("SECRET"));
@@ -359,7 +359,7 @@ test("a company over its limit can move lines between its own orders, and not ad
   const nightLine = async (from: string, n: number) => linesOn(from, (line) => line.night === night(n));
   const one = await desk.do("finance.billCompany", await toCompany(bookingId, { reference: "PO-1", ...await nightLine(folioId, 10) }));
   const two = await desk.do("finance.billCompany", await toCompany(bookingId, { reference: "PO-2", ...await nightLine(folioId, 11) }));
-  await finance.do("finance.changeAccount", { accountId, version: 1, name: "Zuma Ltd", contact: "Desk", creditLimitKobo: 1 });
+  await finance.do("finance.changeAccount", { accountId, version: 1, name: "Zuma Ltd", contact: "Desk", termsDays: 30, creditLimitKobo: 1 });
   await desk.do("finance.moveCharges", { folioId: one.folioId, toFolioId: two.folioId, ...await linesOn(one.folioId) });
   assert.equal((await linesOn(two.folioId)).totalKobo, NIGHT * 2);
   // Nor does it stop the guest from staying longer at their own cost.

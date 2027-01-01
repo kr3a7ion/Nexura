@@ -17159,7 +17159,7 @@
             }
           },
           "409": {
-            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, NOT_OPEN, OVER_CREDIT_LIMIT, BELOW_ZERO, NOT_THEIR_BILL, NO_SUCH_LINE, ON_AN_INVOICE, PRICE_CHANGED",
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, TAX_TOO_HIGH, NOT_OPEN, OVER_CREDIT_LIMIT, BELOW_ZERO, NOT_THEIR_BILL, NO_SUCH_LINE, ON_AN_INVOICE, PRICE_CHANGED",
             "content": {
               "application/json": {
                 "schema": {
@@ -17351,7 +17351,7 @@
             }
           },
           "409": {
-            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, NOT_OPEN, OVER_CREDIT_LIMIT, BELOW_ZERO, NOT_THEIR_BILL, NO_SUCH_LINE, ON_AN_INVOICE, PRICE_CHANGED, NOTHING_TO_MOVE",
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, TAX_TOO_HIGH, NOT_OPEN, OVER_CREDIT_LIMIT, BELOW_ZERO, NOT_THEIR_BILL, NO_SUCH_LINE, ON_AN_INVOICE, PRICE_CHANGED, NOTHING_TO_MOVE",
             "content": {
               "application/json": {
                 "schema": {
@@ -17605,6 +17605,12 @@
                     "type": "integer",
                     "exclusiveMinimum": 0,
                     "maximum": 1000000000000
+                  },
+                  "termsDays": {
+                    "default": 30,
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 365
                   }
                 },
                 "required": [
@@ -17769,6 +17775,11 @@
                     "exclusiveMinimum": 0,
                     "maximum": 1000000000000
                   },
+                  "termsDays": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 365
+                  },
                   "accountId": {
                     "type": "string",
                     "minLength": 1,
@@ -17784,6 +17795,7 @@
                   "name",
                   "contact",
                   "creditLimitKobo",
+                  "termsDays",
                   "accountId",
                   "version"
                 ],
@@ -17855,6 +17867,611 @@
           },
           "409": {
             "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, ALREADY_THERE, CHANGED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUSY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/commands/finance.receiveOnAccount": {
+      "post": {
+        "operationId": "finance.receiveOnAccount",
+        "description": "For whoever can open: city-ledger.",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "description": "A new random value for each press. The same value again gives the first answer.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-hms-epoch",
+            "in": "header",
+            "required": true,
+            "description": "From setup/start, or the part before the colon in the id of the last live event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "accountId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "payments": {
+                    "default": [],
+                    "maxItems": 5,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "amountKobo": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 1000000000000
+                        },
+                        "method": {
+                          "type": "string",
+                          "enum": [
+                            "cash",
+                            "card",
+                            "transfer"
+                          ]
+                        },
+                        "reference": {
+                          "default": "",
+                          "type": "string",
+                          "maxLength": 60
+                        }
+                      },
+                      "required": [
+                        "amountKobo",
+                        "method"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "certificate": {
+                    "default": null,
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "number": {
+                            "type": "string",
+                            "maxLength": 60,
+                            "pattern": "[a-z0-9]"
+                          },
+                          "amountKobo": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 1000000000000
+                          }
+                        },
+                        "required": [
+                          "number",
+                          "amountKobo"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "bills": {
+                    "minItems": 1,
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "folioId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "paidKobo": {
+                          "default": 0,
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000
+                        },
+                        "withheldKobo": {
+                          "default": 0,
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000
+                        },
+                        "dueKobo": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "folioId",
+                        "dueKobo"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "accountId",
+                  "bills"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done and saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "receiptId": {
+                      "type": "string"
+                    },
+                    "receiptNumber": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "receiptId",
+                    "receiptNumber"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST, INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED, MUST_CHANGE_PASSWORD, WRONG_ORIGIN, HTTPS_REQUIRED, NOT_YOURS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NO_SUCH_ACCOUNT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, NOT_THEIR_BILL, BILL_CHANGED, TAX_TOO_HIGH, OTHER_AMOUNT, CERTIFICATE_USED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "TOO_MUCH",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUSY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/commands/finance.recordWithheld": {
+      "post": {
+        "operationId": "finance.recordWithheld",
+        "description": "For whoever can open: city-ledger.",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "description": "A new random value for each press. The same value again gives the first answer.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-hms-epoch",
+            "in": "header",
+            "required": true,
+            "description": "From setup/start, or the part before the colon in the id of the last live event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "folioId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "amountKobo": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 1000000000000
+                  },
+                  "certificate": {
+                    "type": "object",
+                    "properties": {
+                      "number": {
+                        "type": "string",
+                        "maxLength": 60,
+                        "pattern": "[a-z0-9]"
+                      },
+                      "amountKobo": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 1000000000000
+                      }
+                    },
+                    "required": [
+                      "number",
+                      "amountKobo"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "folioId",
+                  "amountKobo",
+                  "certificate",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done and saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "approvalId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "approvalId"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST, INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED, MUST_CHANGE_PASSWORD, WRONG_ORIGIN, HTTPS_REQUIRED, NOT_YOURS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NO_SUCH_BILL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, NOT_A_COMPANY, TOO_MUCH, OTHER_AMOUNT, CERTIFICATE_USED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUSY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/commands/finance.takeBackWithheld": {
+      "post": {
+        "operationId": "finance.takeBackWithheld",
+        "description": "For whoever can open: city-ledger.",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "description": "A new random value for each press. The same value again gives the first answer.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-hms-epoch",
+            "in": "header",
+            "required": true,
+            "description": "From setup/start, or the part before the colon in the id of the last live event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "folioId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "paymentId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "folioId",
+                  "paymentId",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done and saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "approvalId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "approvalId"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST, INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED, MUST_CHANGE_PASSWORD, WRONG_ORIGIN, HTTPS_REQUIRED, NOT_YOURS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NO_SUCH_BILL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, NO_SUCH_TAX",
             "content": {
               "application/json": {
                 "schema": {
@@ -18231,6 +18848,168 @@
         }
       }
     },
+    "/v1/commands/finance.writeOff": {
+      "post": {
+        "operationId": "finance.writeOff",
+        "description": "For whoever can open: finance-folio, city-ledger.",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "description": "A new random value for each press. The same value again gives the first answer.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-hms-epoch",
+            "in": "header",
+            "required": true,
+            "description": "From setup/start, or the part before the colon in the id of the last live event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "folioId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "amountKobo": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 1000000000000
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "folioId",
+                  "amountKobo",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done and saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "approvalId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "approvalId"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST, INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED, MUST_CHANGE_PASSWORD, WRONG_ORIGIN, HTTPS_REQUIRED, NOT_YOURS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NO_SUCH_BILL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, TOO_MUCH",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUSY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/commands/finance.askRefund": {
       "post": {
         "operationId": "finance.askRefund",
@@ -18557,6 +19336,180 @@
         }
       }
     },
+    "/v1/commands/finance.creditInvoice": {
+      "post": {
+        "operationId": "finance.creditInvoice",
+        "description": "For whoever can open: invoices, credit-notes, finance-folio, city-ledger.",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "description": "A new random value for each press. The same value again gives the first answer.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-hms-epoch",
+            "in": "header",
+            "required": true,
+            "description": "From setup/start, or the part before the colon in the id of the last live event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "invoiceId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "lineIds": {
+                    "minItems": 1,
+                    "maxItems": 1000,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    }
+                  },
+                  "totalKobo": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "invoiceId",
+                  "lineIds",
+                  "totalKobo",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done and saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "creditNoteId": {
+                      "type": "string"
+                    },
+                    "creditNoteNumber": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "creditNoteId",
+                    "creditNoteNumber"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST, INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED, MUST_CHANGE_PASSWORD, WRONG_ORIGIN, HTTPS_REQUIRED, NOT_YOURS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NO_SUCH_INVOICE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, NO_SUCH_LINE, PRICE_CHANGED, BELOW_ZERO",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUSY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/commands/finance.closeDay": {
       "post": {
         "operationId": "finance.closeDay",
@@ -18653,6 +19606,320 @@
           },
           "409": {
             "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, CLOCK_IN_DOUBT, ALREADY_CLOSED, TOO_EARLY, BLOCKED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUSY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/commands/finance.setAccountCode": {
+      "post": {
+        "operationId": "finance.setAccountCode",
+        "description": "For whoever can open: accounting-export.",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "description": "A new random value for each press. The same value again gives the first answer.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-hms-epoch",
+            "in": "header",
+            "required": true,
+            "description": "From setup/start, or the part before the colon in the id of the last live event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "account": {
+                    "type": "string",
+                    "enum": [
+                      "cash",
+                      "card",
+                      "bank",
+                      "guestLedger",
+                      "companies",
+                      "advanceDeposits",
+                      "withholdingTax",
+                      "refundsToPay",
+                      "vat",
+                      "rooms",
+                      "restaurant",
+                      "bar",
+                      "laundry",
+                      "other",
+                      "cancellations",
+                      "discounts",
+                      "writeOffs"
+                    ]
+                  },
+                  "code": {
+                    "type": "string",
+                    "pattern": "^\\d[\\d-]{1,11}$"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "account",
+                  "code",
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done and saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "version"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST, INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED, MUST_CHANGE_PASSWORD, WRONG_ORIGIN, HTTPS_REQUIRED, NOT_YOURS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, CHANGED, CODE_TAKEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUSY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/commands/finance.exportJournal": {
+      "post": {
+        "operationId": "finance.exportJournal",
+        "description": "For whoever can open: accounting-export.",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "description": "A new random value for each press. The same value again gives the first answer.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-hms-epoch",
+            "in": "header",
+            "required": true,
+            "description": "From setup/start, or the part before the colon in the id of the last live event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "until": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  }
+                },
+                "required": [
+                  "from",
+                  "until"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done and saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "fileName": {
+                      "type": "string"
+                    },
+                    "csv": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "fileName",
+                    "csv"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST, INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED, MUST_CHANGE_PASSWORD, WRONG_ORIGIN, HTTPS_REQUIRED, NOT_YOURS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, NOT_CLOSED, NOTHING_TO_EXPORT, NO_CODE",
             "content": {
               "application/json": {
                 "schema": {
@@ -21334,6 +22601,12 @@
                               "null"
                             ]
                           },
+                          "lastCreditNote": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "reason": {
                             "type": "string"
                           }
@@ -21343,6 +22616,7 @@
                           "begunAt",
                           "lastReceipt",
                           "lastInvoice",
+                          "lastCreditNote",
                           "reason"
                         ]
                       }
@@ -23333,7 +24607,8 @@
                                     "enum": [
                                       "cash",
                                       "card",
-                                      "transfer"
+                                      "transfer",
+                                      "tax withheld"
                                     ]
                                   },
                                   "reference": {
@@ -25116,7 +26391,8 @@
                                     "enum": [
                                       "cash",
                                       "card",
-                                      "transfer"
+                                      "transfer",
+                                      "tax withheld"
                                     ]
                                   },
                                   "reference": {
@@ -27932,7 +29208,7 @@
     "/v1/finance/bill": {
       "get": {
         "operationId": "finance.bill",
-        "description": "For whoever can open: folio, check-in, check-out, group-bookings, finance-folio, city-ledger, invoices.",
+        "description": "For whoever can open: folio, check-in, check-out, group-bookings, finance-folio, city-ledger, invoices, credit-notes.",
         "parameters": [
           {
             "name": "folioId",
@@ -28012,7 +29288,8 @@
                                       "charge",
                                       "cancellation fee",
                                       "no-show fee",
-                                      "discount"
+                                      "discount",
+                                      "write-off"
                                     ]
                                   },
                                   "category": {
@@ -28172,7 +29449,8 @@
                                     "enum": [
                                       "cash",
                                       "card",
-                                      "transfer"
+                                      "transfer",
+                                      "tax withheld"
                                     ]
                                   },
                                   "reference": {
@@ -28292,12 +29570,51 @@
                                   "number": {
                                     "type": "string"
                                   },
+                                  "at": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "day": {
+                                    "type": "string"
+                                  },
+                                  "dueOn": {
+                                    "type": "string"
+                                  },
+                                  "to": {
+                                    "type": "string"
+                                  },
+                                  "folioId": {
+                                    "type": "string"
+                                  },
+                                  "folioNumber": {
+                                    "type": "string"
+                                  },
+                                  "reference": {
+                                    "type": "string"
+                                  },
+                                  "accountId": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
                                   "totalKobo": {
                                     "type": "integer",
                                     "minimum": -9007199254740991,
                                     "maximum": 9007199254740991
                                   },
-                                  "at": {
+                                  "creditedKobo": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "settledKobo": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "dueKobo": {
                                     "type": "integer",
                                     "minimum": -9007199254740991,
                                     "maximum": 9007199254740991
@@ -28306,8 +29623,18 @@
                                 "required": [
                                   "id",
                                   "number",
+                                  "at",
+                                  "day",
+                                  "dueOn",
+                                  "to",
+                                  "folioId",
+                                  "folioNumber",
+                                  "reference",
+                                  "accountId",
                                   "totalKobo",
-                                  "at"
+                                  "creditedKobo",
+                                  "settledKobo",
+                                  "dueKobo"
                                 ]
                               }
                             },
@@ -28397,7 +29724,7 @@
     "/v1/finance/documents": {
       "get": {
         "operationId": "finance.documents",
-        "description": "For whoever can open: folio, check-in, check-out, group-bookings, finance-folio, city-ledger, invoices.",
+        "description": "For whoever can open: folio, check-in, check-out, group-bookings, finance-folio, city-ledger, invoices, credit-notes.",
         "parameters": [
           {
             "name": "limit",
@@ -28428,7 +29755,8 @@
               "type": "string",
               "enum": [
                 "receipt",
-                "invoice"
+                "invoice",
+                "credit note"
               ]
             }
           }
@@ -28461,10 +29789,16 @@
                             "type": "string"
                           },
                           "folioId": {
-                            "type": "string"
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           },
                           "folioNumber": {
-                            "type": "string"
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           },
                           "totalKobo": {
                             "type": "integer",
@@ -28544,7 +29878,7 @@
     "/v1/finance/document": {
       "get": {
         "operationId": "finance.document",
-        "description": "For whoever can open: folio, check-in, check-out, group-bookings, finance-folio, city-ledger, invoices.",
+        "description": "For whoever can open: folio, check-in, check-out, group-bookings, finance-folio, city-ledger, invoices, credit-notes.",
         "parameters": [
           {
             "name": "documentId",
@@ -28722,7 +30056,8 @@
                                         "enum": [
                                           "cash",
                                           "card",
-                                          "transfer"
+                                          "transfer",
+                                          "tax withheld"
                                         ]
                                       },
                                       "reference": {
@@ -28736,6 +30071,30 @@
                                     },
                                     "required": [
                                       "method",
+                                      "reference",
+                                      "amountKobo"
+                                    ]
+                                  }
+                                },
+                                "bills": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "folioNumber": {
+                                        "type": "string"
+                                      },
+                                      "reference": {
+                                        "type": "string"
+                                      },
+                                      "amountKobo": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "folioNumber",
                                       "reference",
                                       "amountKobo"
                                     ]
@@ -28917,6 +30276,9 @@
                                   "items": {
                                     "type": "object",
                                     "properties": {
+                                      "dueOn": {
+                                        "type": "string"
+                                      },
                                       "description": {
                                         "type": "string"
                                       },
@@ -28970,6 +30332,9 @@
                                   "minimum": -9007199254740991,
                                   "maximum": 9007199254740991
                                 },
+                                "dueOn": {
+                                  "type": "string"
+                                },
                                 "paidKobo": {
                                   "type": "integer",
                                   "minimum": -9007199254740991,
@@ -28998,6 +30363,227 @@
                                 "totalKobo",
                                 "paidKobo",
                                 "dueKobo"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "number": {
+                                  "type": "string"
+                                },
+                                "at": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "businessDate": {
+                                  "type": "string"
+                                },
+                                "by": {
+                                  "type": "string"
+                                },
+                                "hotel": {
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "legalName": {
+                                      "type": "string"
+                                    },
+                                    "address": {
+                                      "type": "string"
+                                    },
+                                    "phone": {
+                                      "type": "string"
+                                    },
+                                    "email": {
+                                      "type": "string"
+                                    },
+                                    "tin": {
+                                      "type": "string"
+                                    },
+                                    "bankName": {
+                                      "type": "string"
+                                    },
+                                    "bankAccountName": {
+                                      "type": "string"
+                                    },
+                                    "bankAccountNo": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "legalName",
+                                    "address",
+                                    "phone",
+                                    "email",
+                                    "tin",
+                                    "bankName",
+                                    "bankAccountName",
+                                    "bankAccountNo"
+                                  ]
+                                },
+                                "to": {
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "address": {
+                                      "type": "string"
+                                    },
+                                    "tin": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "address",
+                                    "tin"
+                                  ]
+                                },
+                                "folioNumber": {
+                                  "type": "string"
+                                },
+                                "reference": {
+                                  "type": "string"
+                                },
+                                "stay": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "bookingNumber": {
+                                          "type": "string"
+                                        },
+                                        "guestName": {
+                                          "type": "string"
+                                        },
+                                        "arrival": {
+                                          "type": "string"
+                                        },
+                                        "departure": {
+                                          "type": "string"
+                                        },
+                                        "roomType": {
+                                          "type": "string"
+                                        },
+                                        "rooms": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string"
+                                          }
+                                        }
+                                      },
+                                      "required": [
+                                        "bookingNumber",
+                                        "guestName",
+                                        "arrival",
+                                        "departure",
+                                        "roomType",
+                                        "rooms"
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "const": "credit note"
+                                },
+                                "lines": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "dueOn": {
+                                        "type": "string"
+                                      },
+                                      "description": {
+                                        "type": "string"
+                                      },
+                                      "guestName": {
+                                        "type": "string"
+                                      },
+                                      "night": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "quantity": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "amountKobo": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "vatKobo": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "description",
+                                      "guestName",
+                                      "night",
+                                      "quantity",
+                                      "amountKobo",
+                                      "vatKobo"
+                                    ]
+                                  }
+                                },
+                                "netKobo": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "vatKobo": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "totalKobo": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "invoiceNumber": {
+                                  "type": "string"
+                                },
+                                "invoiceDate": {
+                                  "type": "string"
+                                },
+                                "reason": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "number",
+                                "at",
+                                "businessDate",
+                                "by",
+                                "hotel",
+                                "to",
+                                "folioNumber",
+                                "reference",
+                                "stay",
+                                "kind",
+                                "lines",
+                                "netKobo",
+                                "vatKobo",
+                                "totalKobo",
+                                "invoiceNumber",
+                                "invoiceDate",
+                                "reason"
                               ]
                             }
                           ]
@@ -29061,7 +30647,7 @@
     "/v1/finance/accounts": {
       "get": {
         "operationId": "finance.accounts",
-        "description": "For whoever can open: city-ledger, check-in, check-out, folio, finance-folio, invoices.",
+        "description": "For whoever can open: city-ledger, finance-folio.",
         "parameters": [],
         "responses": {
           "200": {
@@ -29101,6 +30687,12 @@
                             "exclusiveMinimum": 0,
                             "maximum": 1000000000000
                           },
+                          "termsDays": {
+                            "default": 30,
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 365
+                          },
                           "id": {
                             "type": "string"
                           },
@@ -29116,6 +30708,49 @@
                             "type": "integer",
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991
+                          },
+                          "ages": {
+                            "type": "object",
+                            "properties": {
+                              "notInvoicedKobo": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "notDueKobo": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "to30Kobo": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "to60Kobo": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "to90Kobo": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "over90Kobo": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "notInvoicedKobo",
+                              "notDueKobo",
+                              "to30Kobo",
+                              "to60Kobo",
+                              "to90Kobo",
+                              "over90Kobo"
+                            ]
                           },
                           "bills": {
                             "type": "array",
@@ -29162,6 +30797,7 @@
                           "number",
                           "version",
                           "owedKobo",
+                          "ages",
                           "bills"
                         ],
                         "additionalProperties": false
@@ -29170,6 +30806,589 @@
                   },
                   "required": [
                     "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/finance/accountNames": {
+      "get": {
+        "operationId": "finance.accountNames",
+        "description": "For whoever can open: check-in, check-out, folio, finance-folio, city-ledger.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "number": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "number",
+                          "name"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/finance/statement": {
+      "get": {
+        "operationId": "finance.statement",
+        "description": "For whoever can open: city-ledger.",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statement": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "number": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "address": {
+                              "type": "string"
+                            },
+                            "tin": {
+                              "type": "string"
+                            },
+                            "openingKobo": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "lines": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "day": {
+                                    "type": "string"
+                                  },
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "charges",
+                                      "payment",
+                                      "tax withheld",
+                                      "refund",
+                                      "write-off"
+                                    ]
+                                  },
+                                  "folioNumber": {
+                                    "type": "string"
+                                  },
+                                  "reference": {
+                                    "type": "string"
+                                  },
+                                  "number": {
+                                    "type": "string"
+                                  },
+                                  "amountKobo": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "balanceKobo": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "day",
+                                  "kind",
+                                  "folioNumber",
+                                  "reference",
+                                  "number",
+                                  "amountKobo",
+                                  "balanceKobo"
+                                ]
+                              }
+                            },
+                            "closingKobo": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "invoices": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "number": {
+                                    "type": "string"
+                                  },
+                                  "at": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "day": {
+                                    "type": "string"
+                                  },
+                                  "dueOn": {
+                                    "type": "string"
+                                  },
+                                  "to": {
+                                    "type": "string"
+                                  },
+                                  "folioId": {
+                                    "type": "string"
+                                  },
+                                  "folioNumber": {
+                                    "type": "string"
+                                  },
+                                  "reference": {
+                                    "type": "string"
+                                  },
+                                  "accountId": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "totalKobo": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "creditedKobo": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "settledKobo": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "dueKobo": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "number",
+                                  "at",
+                                  "day",
+                                  "dueOn",
+                                  "to",
+                                  "folioId",
+                                  "folioNumber",
+                                  "reference",
+                                  "accountId",
+                                  "totalKobo",
+                                  "creditedKobo",
+                                  "settledKobo",
+                                  "dueKobo"
+                                ]
+                              }
+                            },
+                            "ages": {
+                              "type": "object",
+                              "properties": {
+                                "notInvoicedKobo": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "notDueKobo": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "to30Kobo": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "to60Kobo": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "to90Kobo": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "over90Kobo": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "notInvoicedKobo",
+                                "notDueKobo",
+                                "to30Kobo",
+                                "to60Kobo",
+                                "to90Kobo",
+                                "over90Kobo"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "number",
+                            "name",
+                            "address",
+                            "tin",
+                            "openingKobo",
+                            "lines",
+                            "closingKobo",
+                            "invoices",
+                            "ages"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "statement"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/finance/invoices": {
+      "get": {
+        "operationId": "finance.invoices",
+        "description": "For whoever can open: invoices, finance-folio, city-ledger.",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "",
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "show",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "type": "string",
+              "enum": [
+                "all",
+                "owing",
+                "companies"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "number": {
+                            "type": "string"
+                          },
+                          "at": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "day": {
+                            "type": "string"
+                          },
+                          "dueOn": {
+                            "type": "string"
+                          },
+                          "to": {
+                            "type": "string"
+                          },
+                          "folioId": {
+                            "type": "string"
+                          },
+                          "folioNumber": {
+                            "type": "string"
+                          },
+                          "reference": {
+                            "type": "string"
+                          },
+                          "accountId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "totalKobo": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "creditedKobo": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "settledKobo": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "dueKobo": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "number",
+                          "at",
+                          "day",
+                          "dueOn",
+                          "to",
+                          "folioId",
+                          "folioNumber",
+                          "reference",
+                          "accountId",
+                          "totalKobo",
+                          "creditedKobo",
+                          "settledKobo",
+                          "dueKobo"
+                        ]
+                      }
+                    },
+                    "next": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "next"
                   ]
                 }
               }
@@ -29472,6 +31691,7 @@
                                       "guestLedger",
                                       "companies",
                                       "advanceDeposits",
+                                      "withholdingTax",
                                       "refundsToPay",
                                       "vat",
                                       "rooms",
@@ -29480,7 +31700,8 @@
                                       "laundry",
                                       "other",
                                       "cancellations",
-                                      "discounts"
+                                      "discounts",
+                                      "writeOffs"
                                     ]
                                   },
                                   "debitKobo": {
@@ -29671,6 +31892,7 @@
                                     "guestLedger",
                                     "companies",
                                     "advanceDeposits",
+                                    "withholdingTax",
                                     "refundsToPay",
                                     "vat",
                                     "rooms",
@@ -29679,7 +31901,8 @@
                                     "laundry",
                                     "other",
                                     "cancellations",
-                                    "discounts"
+                                    "discounts",
+                                    "writeOffs"
                                   ]
                                 },
                                 "debitKobo": {
@@ -29771,6 +31994,395 @@
         }
       }
     },
+    "/v1/finance/journal": {
+      "get": {
+        "operationId": "finance.journal",
+        "description": "For whoever can open: accounting-export.",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "part": {
+                            "type": "string",
+                            "enum": [
+                              "charges",
+                              "payments",
+                              "refunds",
+                              "deposits"
+                            ]
+                          },
+                          "account": {
+                            "type": "string",
+                            "enum": [
+                              "cash",
+                              "card",
+                              "bank",
+                              "guestLedger",
+                              "companies",
+                              "advanceDeposits",
+                              "withholdingTax",
+                              "refundsToPay",
+                              "vat",
+                              "rooms",
+                              "restaurant",
+                              "bar",
+                              "laundry",
+                              "other",
+                              "cancellations",
+                              "discounts",
+                              "writeOffs"
+                            ]
+                          },
+                          "debitKobo": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "creditKobo": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "day": {
+                            "type": "string"
+                          },
+                          "code": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "part",
+                          "account",
+                          "debitKobo",
+                          "creditKobo",
+                          "day",
+                          "code"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/finance/ledgerAccounts": {
+      "get": {
+        "operationId": "finance.ledgerAccounts",
+        "description": "For whoever can open: accounting-export.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "account": {
+                            "type": "string",
+                            "enum": [
+                              "cash",
+                              "card",
+                              "bank",
+                              "guestLedger",
+                              "companies",
+                              "advanceDeposits",
+                              "withholdingTax",
+                              "refundsToPay",
+                              "vat",
+                              "rooms",
+                              "restaurant",
+                              "bar",
+                              "laundry",
+                              "other",
+                              "cancellations",
+                              "discounts",
+                              "writeOffs"
+                            ]
+                          },
+                          "code": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "account",
+                          "code",
+                          "version"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/finance/journalExports": {
+      "get": {
+        "operationId": "finance.journalExports",
+        "description": "For whoever can open: accounting-export.",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "",
+              "type": "string",
+              "maxLength": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "from": {
+                            "type": "string"
+                          },
+                          "until": {
+                            "type": "string"
+                          },
+                          "lines": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "at": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "by": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "from",
+                          "until",
+                          "lines",
+                          "at",
+                          "by"
+                        ]
+                      }
+                    },
+                    "next": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "next"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTPS_REQUIRED, WRONG_ORIGIN, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/approvals/waiting": {
       "get": {
         "operationId": "approvals.waiting",
@@ -29801,7 +32413,9 @@
                               "rate",
                               "discount",
                               "void",
-                              "refund"
+                              "refund",
+                              "write-off",
+                              "tax withheld"
                             ]
                           },
                           "status": {
@@ -29956,7 +32570,7 @@
     "/v1/approvals/forBill": {
       "get": {
         "operationId": "approvals.forBill",
-        "description": "For whoever can open: folio, check-in, check-out, group-bookings, finance-folio, city-ledger, invoices.",
+        "description": "For whoever can open: folio, check-in, check-out, group-bookings, finance-folio, city-ledger, invoices, credit-notes.",
         "parameters": [
           {
             "name": "folioId",
@@ -29994,7 +32608,9 @@
                               "rate",
                               "discount",
                               "void",
-                              "refund"
+                              "refund",
+                              "write-off",
+                              "tax withheld"
                             ]
                           },
                           "status": {

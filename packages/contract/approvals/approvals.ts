@@ -7,7 +7,7 @@ import { PersonId, RoleCode } from "../people/fields.ts";
 import { Id } from "../property/fields.ts";
 import { NOTHING, read } from "../read.ts";
 
-export const APPROVAL_KINDS = ["rate", "discount", "void", "refund"] as const;
+export const APPROVAL_KINDS = ["rate", "discount", "void", "refund", "write-off", "tax withheld"] as const;
 /** "too late": someone said yes, but it could no longer be done. "replaced": the same was asked again before anyone decided. */
 export const APPROVAL_STATUSES = ["waiting", "approved", "declined", "too late", "replaced"] as const;
 

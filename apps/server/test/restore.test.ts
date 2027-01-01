@@ -73,7 +73,7 @@ test("a busy hotel comes back on an empty computer, with every number still read
   await back.owner.do("finance.takePayment", { folioId, payments: [{ amountKobo: 1_000, method: "cash" }], dueKobo });
   const [series] = (await back.owner.read("it/backups")).body.numberSeries;
   assert.equal(receipts(db).at(-1), `RCT-${series.letters}-${String(kept.length + 1).padStart(5, "0")}`);
-  assert.deepEqual([series.lastReceipt, series.lastInvoice], [kept.at(-1), null], "what the auditor needs");
+  assert.deepEqual([series.lastReceipt, series.lastInvoice, series.lastCreditNote], [kept.at(-1), null, null], "what the auditor needs");
   assert.match(series.reason, /may be on paper/);
   assert.equal((await back.owner.read("it/backups")).body.restored.by, "Bayo Cole");
   assert.match(db.prepare("SELECT after FROM audit_log WHERE command = 'setup.restore'").pluck().get() as string, /Bayo Cole/);
@@ -89,15 +89,25 @@ test("two restores from one file, and the hotel that went on without them, never
   const { stay, pay, owner } = hotel;
   const { folioId, bookingId } = await stay();
   await pay(folioId, 1_000);
+  const invoiceAndCredit = async (desk: Browser) => {
+    const { toInvoiceKobo } = (await desk.read(`finance/bill?folioId=${folioId}`)).body.bill;
+    const { invoiceId, invoiceNumber } = await desk.do("finance.issueInvoice", { folioId, totalKobo: toInvoiceKobo });
+    const { lines } = (await desk.read(`finance/bill?folioId=${folioId}`)).body.bill;
+    const lineIds = lines.filter((line: any) => line.invoiceNumber === invoiceNumber).map(({ id }: any) => id);
+    return (await desk.do("finance.creditInvoice", { invoiceId, lineIds, totalKobo: toInvoiceKobo, reason: "Wrong name" })).creditNoteNumber as string;
+  };
   await hotel.charge(folioId, 500_000);
+  assert.equal(await invoiceAndCredit(owner), "CN-00001");
   const toCompany = await hotel.toCompany(bookingId);
   const { first, rescueCode } = await withBackups(hotel);
   const known = new Set(numbersIn(hotel.server.db));
   const form = { ...await hotel.form({ nights: 1 }), guest: { name: "Sule Bello", phone: "08031110000" } };
 
+  const creditNotes: string[] = [];
   const work = async (desk: Browser) => {
     const { dueKobo } = (await desk.read(`finance/bill?folioId=${folioId}`)).body.bill;
     await desk.do("finance.takePayment", { folioId, payments: [{ amountKobo: 1_000, method: "cash" }], dueKobo });
+    creditNotes.push(await invoiceAndCredit(desk));
     await desk.do("reservations.createBooking", form);
     const { accountId } = await desk.do("finance.openAccount", { name: "Aso Ltd", contact: "Mr Musa", creditLimitKobo: 50_000_000 });
     await desk.do("finance.billCompany", { ...toCompany, accountId });
@@ -106,16 +116,19 @@ test("two restores from one file, and the hotel that went on without them, never
   const workAndCount = async (desk: Browser, db: Db) => {
     await work(desk);
     const numbers = numbersIn(db).filter((number) => !known.has(number));
-    assert.ok(numbers.length >= 5, String(numbers));
+    assert.ok(numbers.length >= 7, String(numbers));
     added.push(numbers);
   };
   await workAndCount(owner, hotel.server.db);
   for (let again = 0; again < 2; again++) {
     const back = await (await emptyServer()).becomes(first.file, rescueCode);
     await workAndCount(back.owner, back.server.db);
+    const [series] = (await back.owner.read("it/backups")).body.numberSeries;
+    assert.deepEqual([series.lastCreditNote, creditNotes.at(-1)], ["CN-00001", `CN-${series.letters}-00002`], "after the last one of the backup, with letters of its own");
   }
   const all = added.flat();
   assert.equal(new Set(all).size, all.length, String(all));
+  assert.equal(creditNotes[0], "CN-00002", "the hotel that went on without them");
 }, 60_000);
 
 test("everyone signs in again, tablets are paired again, and no card waits for a signature", async () => {

@@ -8,16 +8,16 @@ import { VAT } from "./groupHotel.ts";
 import { Refused } from "./smallHotel.ts";
 import { at, openForStays } from "./stayHotel.ts";
 
-const PRESSES = 170;
+const PRESSES = 180;
 /** How often each button is pressed. */
 const BUTTONS = {
-  charge: 5, pay: 5, move: 8, company: 4, end: 2, invoice: 3, discount: 4, void: 4, rate: 4, refund: 4, decide: 7, handOver: 2,
-  arrive: 8, changeRoom: 3, extend: 3, leaveEarly: 2, checkOut: 4, chargeLate: 3, nextDay: 2, closeDay: 2,
+  charge: 5, pay: 5, move: 8, company: 4, end: 2, invoice: 5, receive: 4, withhold: 3, takeBack: 3, credit: 3, writeOff: 7, discount: 4, void: 4, rate: 4, refund: 4, decide: 7, handOver: 2,
+  arrive: 11, changeRoom: 5, extend: 3, leaveEarly: 2, checkOut: 6, chargeLate: 3, nextDay: 2, closeDay: 2,
 };
 type Button = keyof typeof BUTTONS;
 
 const OWED = ["guestLedger", "advanceDeposits", "companies"];
-const MONEY = ["cash", "card", "bank"];
+const MONEY = ["cash", "card", "bank", "withholdingTax"];
 
 /** Random numbers that are the same on every run, so a failure can be repeated. */
 function seeded(seed: number) {
@@ -66,6 +66,7 @@ async function mix(seed: number): Promise<Set<string>> {
   let paid = 0;
   let refunded = 0;
   let handedOver = 0;
+  let takenBack = 0;
   let day = 0;
   /** What each waiting request does to these sums. */
   const waiting = new Map<string, () => () => void>();
@@ -85,6 +86,11 @@ async function mix(seed: number): Promise<Set<string>> {
   const pickStay = (status: string) => {
     const those = db.prepare("SELECT id FROM bookings WHERE status = ? ORDER BY id").pluck().all(status) as string[];
     return pick(those.length > 0 ? those : bookings);
+  };
+
+  const certificate = () => {
+    const n = 1 + below(20);
+    return { number: `WHT ${n}`, amountKobo: n * 20_000 };
   };
 
   const press: Record<Button, (id?: string) => void> = {
@@ -237,8 +243,52 @@ async function mix(seed: number): Promise<Set<string>> {
       const { items } = read("finance.refundsToPay", {});
       if (items.length === 0) return;
       const { id, method, amountKobo } = pick(items as { id: string; method: string; amountKobo: number }[]);
-      run("finance.markRefundPaid", { refundId: id, method });
+      run("finance.markRefundPaid", { refundId: id, method, reference: method === "cash" ? "" : "REF" });
       handedOver += amountKobo;
+    },
+    /** A company pays a part of some of its bills, some of it as tax withheld. */
+    receive() {
+      const accountId = pick(accounts);
+      const owed = (read("finance.accounts", {}).items as { id: string; bills: { folioId: string; dueKobo: number }[] }[]).find(({ id }) => id === accountId)!.bills.filter(() => below(3) > 0);
+      if (owed.length === 0) return;
+      // Sometimes for a kobo too much.
+      const bills = owed.map(({ folioId, dueKobo }) => ({ folioId, dueKobo, paidKobo: 1 + below(Math.max(1, dueKobo + 1)), withheldKobo: below(3) === 0 ? below(Math.ceil(Math.max(1, dueKobo / 8))) : 0 }));
+      const money = sum(bills.map(({ paidKobo }) => paidKobo));
+      const withheldKobo = sum(bills.map((bill) => bill.withheldKobo));
+      run("finance.receiveOnAccount", {
+        accountId, bills, payments: [{ amountKobo: money, method: "transfer", reference: "TRF" }], certificate: withheldKobo > 0 ? certificate() : null,
+      });
+      paid += money + withheldKobo;
+    },
+    withhold() {
+      const owing = allBills().filter((id) => billOf(id)["accountId"] !== null && billOf(id)["dueKobo"] > 0);
+      if (owing.length === 0) return;
+      const folioId = pick(owing);
+      const amountKobo = 1 + below(Math.min(billOf(folioId)["dueKobo"], 90_000));
+      ask("finance.recordWithheld", { folioId, amountKobo, certificate: certificate(), reason: "Certificate came" }, () => () => { paid += amountKobo; });
+    },
+    takeBack() {
+      const taxes = allBills().flatMap((folioId) => billOf(folioId)["payments"].filter(({ method }: any) => method === "tax withheld").map(({ id, amountKobo }: any) => ({ folioId, paymentId: id, amountKobo })));
+      if (taxes.length === 0) return;
+      const { amountKobo, ...tax } = pick(taxes);
+      ask("finance.takeBackWithheld", { ...tax, reason: "Typed wrong" }, () => () => { takenBack += amountKobo; });
+    },
+    credit() {
+      const open = read("finance.invoices", { limit: 200 }).items as { id: string; number: string; folioId: string }[];
+      if (open.length === 0) return;
+      const { id, number, folioId } = pick(open);
+      const lines = billOf(folioId).lines.filter(({ invoiceNumber }) => invoiceNumber === number && below(2) === 0);
+      if (withVat(lines) <= 0) return;
+      run("finance.creditInvoice", { invoiceId: id, lineIds: lines.map((line) => line.id), totalKobo: withVat(lines), reason: "Wrong company" });
+    },
+    writeOff() {
+      const owing = allBills().filter((id) => billOf(id)["dueKobo"] > 0);
+      if (owing.length === 0) return;
+      const folioId = pick(owing);
+      const { bookingId, dueKobo } = billOf(folioId);
+      // Sometimes for more than what was charged.
+      const amountKobo = 1 + below(Math.min(dueKobo, 300_000));
+      ask("finance.writeOff", { folioId, amountKobo, reason: "Will not pay" }, () => () => addCost(bookingId, -amountKobo));
     },
     invoice() {
       const folioId = pick(allBills());
@@ -253,23 +303,39 @@ async function mix(seed: number): Promise<Set<string>> {
       assert.equal(netKobo, sum(lines.map(({ amountKobo }) => amountKobo)), number);
       assert.equal(vatKobo, sum(lines.map((line) => line.vatKobo)), number);
       assert.deepEqual([totalKobo, totalKobo], [netKobo + vatKobo, withVat(counting)], `${number}: what was moved away comes to nothing`);
-      for (const line of counting) {
+      for (const line of counting.filter(({ kind }) => kind !== "write-off")) {
         // A fee and a discount are told with their VAT, which is then taken out of it: rounded once, and so up to a kobo away.
         const roundedAway = Math.abs(line.amountKobo + line.vatKobo - VAT(line.amountKobo));
         assert.ok(roundedAway <= (line.kind.endsWith("fee") || line.kind === "discount" ? 1 : 0), `${number}: ${line.kind}`);
       }
-      assert.ok(sum(lines.filter(({ charge, invoiceNumber }) => charge === "posted" && invoiceNumber === null).map((line) => withVat([line]))) >= 0, `${number}: never below zero`);
+      assert.ok(sum(lines.filter(({ charge, invoiceNumber, kind }) => charge === "posted" && invoiceNumber === null && kind !== "write-off").map((line) => withVat([line]))) >= 0, `${number}: never below zero`);
       assert.deepEqual([paidKobo, dueKobo], [sum(payments.map(({ amountKobo }: BillLine) => amountKobo)), totalKobo - paidKobo], number);
     }
+    for (const { number, invoices, lines, paidKobo } of bills) {
+      const settledKobo = paidKobo - withVat(lines.filter(({ kind }) => kind === "write-off"));
+      let left = settledKobo;
+      for (const invoice of invoices) {
+        const totalKobo = withVat(lines.filter(({ invoiceNumber }) => invoiceNumber === invoice.number));
+        assert.equal(invoice.totalKobo - invoice.creditedKobo, totalKobo, `${invoice.number} is what it was, less its credit notes`);
+        assert.deepEqual([invoice.settledKobo, invoice.dueKobo], [Math.max(0, Math.min(left, totalKobo)), totalKobo - Math.max(0, Math.min(left, totalKobo))], number);
+        left -= totalKobo;
+      }
+    }
     assert.equal(sum(bills.map((bill) => bill["totalKobo"])), sum([...costs.values()]) + groupCosts, "all bills are all stays and the group's own charges");
-    assert.equal(sum(bills.map((bill) => bill["paidKobo"])), paid - refunded, "all money is on a bill, once, or was given back");
+    assert.equal(sum(bills.map((bill) => bill["paidKobo"])), paid - refunded - takenBack, "all money is on a bill, once, or was given back");
     assert.deepEqual(db.prepare("SELECT coalesce(sum(amount_kobo), 0), coalesce(sum(amount_kobo) FILTER (WHERE paid_at IS NOT NULL), 0) FROM refunds").raw().get(), [refunded, handedOver]);
     const [strangers] = db.prepare(`
       SELECT count(*) FROM payment_allocations a WHERE refund_id IS NOT NULL
-        AND folio_id <> (SELECT folio_id FROM payment_allocations WHERE payment_id = a.payment_id ORDER BY rowid LIMIT 1)`).raw().get() as [number];
+        AND NOT EXISTS (SELECT 1 FROM payment_allocations WHERE payment_id = a.payment_id AND folio_id = a.folio_id AND amount_kobo > 0 AND rowid < a.rowid)`).raw().get() as [number];
     assert.equal(strangers, 0, "money goes back only from the bill that it was paid on");
     const { items } = read("reservations.bookings", { from: night(0), nights: 14, limit: 200 });
     assert.deepEqual(new Map(items.map(({ id, totalKobo }: { id: string; totalKobo: number }) => [id, totalKobo])), costs, "what a stay costs does not depend on who pays");
+    for (const { id, owedKobo, ages } of read("finance.accounts", {}).items) {
+      assert.equal(sum(Object.values(ages)), owedKobo);
+      const { statement } = read("finance.statement", { accountId: id, from: night(0), until: night(20) });
+      const posted = sum(bills.filter((bill) => bill["accountId"] === id).map(({ lines, paidKobo }) => withVat(lines.filter(({ charge }) => charge === "posted")) - paidKobo));
+      assert.equal(statement.closingKobo, posted, "the statement is the bills");
+    }
     const [received, count, last] = db.prepare("SELECT coalesce(sum(total_kobo), 0), count(*), coalesce(max(n), 0) FROM documents WHERE kind = 'receipt'").raw().get() as number[];
     assert.deepEqual([received, count], [paid, last], "a receipt for all money, and no number missing");
   }
@@ -288,9 +354,9 @@ async function mix(seed: number): Promise<Set<string>> {
     const on = (accounts: readonly string[]) => sum(all.filter(({ account }) => accounts.includes(account)).map(debit));
     // A guest who left while earlier days are open has nights that count on days still to come.
     const posted = allBills().flatMap((id) => billOf(id).lines).filter(({ charge, kind, night }) => charge === "posted" && !(kind === "room" && night! > open.day));
-    assert.equal(on(MONEY), paid - handedOver, "the money in the till and the bank");
+    assert.equal(on(MONEY), paid - handedOver - takenBack, "the money in the till and the bank");
     assert.equal(on(["refundsToPay"]), handedOver - refunded, "what was promised back");
-    assert.equal(on(OWED), withVat(posted) - (paid - refunded), "what is owed");
+    assert.equal(on(OWED), withVat(posted) - (paid - refunded - takenBack), "what is owed");
   }
 
   const buttons = Object.entries(BUTTONS).flatMap(([name, times]) => Array<Button>(times).fill(name as Button));

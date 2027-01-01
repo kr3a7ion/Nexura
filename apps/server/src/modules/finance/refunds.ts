@@ -30,8 +30,12 @@ export const findRefund = (db: Db, id: string) => db.prepare(`${REFUND} WHERE r.
 export const refundsOn = (db: Db, folioId: string) => db.prepare(`${REFUND} WHERE r.folio_id = ? ORDER BY r.rowid`).all(folioId) as Refund[];
 export const unpaidRefunds = (db: Db) => db.prepare(`${REFUND} WHERE r.paid_at IS NULL ORDER BY r.created_at, r.rowid`).all() as Refund[];
 
-/** Without what a guest had paid on another bill, before a charge moved here with its money. */
-const ownPaymentsOn = (db: Db, folioId: string) => paymentsOn(db, folioId).filter(({ cameFrom }) => cameFrom === null);
+/**
+ * Without what a guest had paid on another bill, before a charge moved here with its money, and without tax that was
+ * withheld, which the hotel never had.
+ */
+const ownPaymentsOn = (db: Db, folioId: string) =>
+  paymentsOn(db, folioId).flatMap(({ id, method, amountKobo, cameFrom }) => (cameFrom === null && method !== "tax withheld" ? [{ id, method, amountKobo }] : []));
 
 /** What its payer has paid above the bill. A guest's money on a group's or a company's bill is not the payer's to get back. */
 export function overpaidOn(db: Db, folioId: string): Kobo {
@@ -63,6 +67,6 @@ export function openRefund(context: Writing, folioId: string, amountKobo: Kobo, 
       INSERT INTO refunds (id, number, approval_id, folio_id, amount_kobo, method, created_at)
       VALUES (@id, @number, @approvalId, @folioId, @amountKobo, @method, @now)`).run({ ...after, id, now });
     changed({ topic: "bills", record: "refund", id, version: 1, before: null, after, central: after });
-    for (const { paymentId, partKobo } of ofMethod) allocate(context, paymentId, folioId, -partKobo, id);
+    for (const { paymentId, partKobo } of ofMethod) allocate(context, paymentId, folioId, -partKobo, { refundId: id });
   }
 }

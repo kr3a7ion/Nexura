@@ -349,7 +349,7 @@ Because step 6 never waits, another desk is blocked for milliseconds. Anything s
 - **VAT is worked out per night and per charge, rounded to the kobo, half up.** Nights still to come use the same calculation as nights already posted, so the total at check-in equals the final total if nothing changes. A test holds this.
 - This differs slightly from today's screens, which round VAT on the whole stay to the naira (`UI/mock/tax.ts:20`). For nightly rates in whole thousands there is no difference. For other rates it is up to 52 kobo on a stay of 1 to 10 nights (tested, ₦10,000 to ₦200,000). Screens and papers must show kobo when they are not zero.
 - **Discounts are given with VAT included**, as today (`UI/mock/frontOffice.ts:414`). The server takes the VAT part as amount × 7.5 ÷ 107.5, rounded once. The rest is the net part. Both are entries, and together they equal exactly what the desk typed.
-- VAT is stored with a start date. State consumption tax, the tourism levy and the withholding rate sit in the same table (`tax_codes`). The first two stay off until a hotel turns them on. A change never starts in the past.
+- VAT is stored with a start date. State consumption tax, the tourism levy and the withholding rate sit in the same table (`tax_codes`). The first two are only stored: bills get them with Part 12c (5.4). A change never starts in the past.
 
 ### 4.4 Business date, hotel day and a day left open
 
@@ -527,7 +527,7 @@ Who may give a command is one of five: whoever opens a named screen; everyone si
 
 ### 4.11 Approvals
 
-An approval row stores the command's name, its checked input, who asked and why. Approving runs that command in the same transaction as the decision, with both names on it. The command runs inside a savepoint, which is a transaction within a transaction. If it can no longer be done (the guest has left), only its own writes are undone, and the request is saved as "too late", as in `UI/mock/approvals.ts:81`. Kinds: rate override, discount, void, comp, refund, write-off and purchase over the limit. Check-in and check-out never create one.
+An approval row stores the command's name, its checked input, who asked and why. Approving runs that command in the same transaction as the decision, with both names on it. The command runs inside a savepoint, which is a transaction within a transaction. If it can no longer be done (the guest has left), only its own writes are undone, and the request is saved as "too late", as in `UI/mock/approvals.ts:81`. Kinds: rate override, discount, void, comp, refund, write-off, tax withheld and purchase over the limit. Check-in and check-out never create one.
 
 How it was built (Part 7b, `modules/approvals`):
 
@@ -637,8 +637,9 @@ A rate change alters `planned` rows. If the approval covers the whole stay, post
 | A refund is approved | Guest ledger | Refunds to pay |
 | A refund is handed over | Refunds to pay | Cash, card or bank |
 | A discount, with the VAT taken off it | Discounts, and VAT | Guest ledger |
+| A write-off | Write-offs | Guest ledger, or Company accounts |
 
-**How it is written (Part 8b).** `finance/days.ts` adds up what is dated on the day, in four parts: charges, payments, refunds and deposits. Each part must balance by itself, and the database refuses to close a day whose parts do not. Payments are added up apart from the bills they are on, so a payment that is on no bill would show. A payment that is split or moved has a date for each part, so a later move does not change an old day. Lines that move between bills cancel out. Besides Advance deposits, the front end's chart lacks Company accounts, Refunds to pay, Discounts and Cancellation income; Part 12 gives each of them a code. The opening deposits of a day are what the saved journals hold, so after an upgrade the first close takes in the deposits from before.
+**How it is written (Part 8b).** `finance/days.ts` adds up what is dated on the day, in four parts: charges, payments, refunds and deposits. Each part must balance by itself, and the database refuses to close a day whose parts do not. Payments are added up apart from the bills they are on, so a payment that is on no bill would show. A payment that is split or moved has a date for each part, so a later move does not change an old day. Lines that move between bills cancel out. Besides Advance deposits, the front end's chart lacks Company accounts, Withholding tax receivable, Refunds to pay, Discounts, Cancellation income and Write-offs; `gl_accounts` has a code for each. The opening deposits of a day are what the saved journals hold, so after an upgrade the first close takes in the deposits from before.
 
 ### 5.4 The other tables
 
@@ -647,7 +648,7 @@ Appendix A gives every front end record file and the table it goes to. Four rule
 - **Every sale is a payment.** A payment is split over folios, restaurant orders and company accounts through `payment_allocations`. This closes fault 7 and allows part cash and part card on one receipt.
 - **Stock is a list of movements.** Taking parts for a job makes a hold. The parts leave stock only when a supervisor verifies the job (`UI/mock/stores.ts:191`). `stock_balances` changes in the same transaction as each movement, and a nightly check compares the two. Quantities are whole thousandths, for litres and kilograms.
 - **People have ids.** A staff record and a sign-in are separate: a cleaner may have one and not the other.
-- **Closing a day writes `journal_lines`** from that day's entries. Debits must equal credits, or the day does not close. Part 12 adds account codes, export and the Finance screens.
+- **Closing a day writes `journal_lines`** from that day's entries. Debits must equal credits, or the day does not close. Part 12 adds account codes and the export.
 
 **Property (Part 5).** How the front end's rules became tables:
 
@@ -705,7 +706,6 @@ Appendix A gives every front end record file and the table it goes to. Four rule
 - **An agreed price** (`changeRate`) is one rate for every night of the stay, higher or lower, and always needs a yes. The old price holds meanwhile. Nights already charged are answered and charged again. The total told is part of the request, so other dates make it "too late". It does not lower a fee that is due already.
 - **A refund** always needs a yes. At most what was paid above the bill can go back, and only money that was paid on that bill: what a guest paid and a moved charge took along to a group's or company's bill is still the guest's, and goes back from the guest's own bill; and for a guest who has not come, never what the hotel may keep as a late fee. **It leaves the bill when it is approved**, so nobody can spend it or ask for it again; it then waits in `refunds` until it is handed over, once. The money goes back the way it came, the latest payment first, with one refund for each way; card and cash may also go back by bank transfer, but card money never as cash. The front end lets the desk choose any way. Finance pays any refund, the front desk only those of guests in house, and only Finance asks for a company's.
 - The screen asks for the refund after a cancellation (`owedBackKobo`). The front end does it in one step.
-- **Left for later:** write-offs, credit notes and refunds to an account come with Part 12.
 - **When nights and extras are charged:** extras at check-in, and each night when its day is closed, or at check-out if that comes first. A discount for a guest in the house first charges the nights already slept, so the desk can give one on the last night before check-out.
 
 **Closing the day (Part 8b).** `finance/commands/closeDay.ts` does all of it in one transaction: it charges the nights that guests in the house have slept, writes the journal and the day's figures, moves the date, and keeps rooms closed whose repair runs over.
@@ -715,6 +715,52 @@ Appendix A gives every front end record file and the table it goes to. Four rule
 - **A closed day never changes.** The database refuses a bill line, payment or refund dated on it. What is put right later counts on the open day.
 - `finance.openDay` shows what stands in the way, the nights that will be charged and the journal so far. `finance.closedDays` shows the days that were closed.
 - `business_days` keeps the rooms sold, the rooms that could be sold and what all bills owed, as they were then.
+
+**Finance (Part 12a).** Company accounts, credit notes, write-offs and the accountant's file. The code is in `modules/finance`:
+
+- **A company pays its account, with one receipt for many bills** (`receiveOnAccount`). The screen says how much goes to each bill and what each one owed, and no bill takes more than it owes. There is no `account_receipts` table: this is an ordinary payment, so bills, refunds and the journal count it as they count any other. `takePayment` still works for one bill of a company, and no longer takes more than is owed on it either. When a company sends more, the message says to book and bill what the rest is for, or to send it back.
+- **Withheld tax is a way to settle, like cash**, with the number of the certificate as its reference. It can come with the money or later; until then the company owes it. It is never given back as money, because the hotel never had it. Finance says how much of it belongs to each bill.
+- **One person can settle at most a tenth of a bill as tax withheld**: 10% of what was charged on it before VAT, all its tax together. 10% is the highest rate that fits a hotel. Above that, `recordWithheld` asks for another person's yes. Otherwise anyone in Finance could clear a whole debt with an invented certificate. Charges can't leave a bill if its tax would then be above a tenth of what stays (`TAX_TOO_HIGH`).
+- **A certificate is known by its number, for each company** (`tax_certificates`), however the number is typed. It has its own amount and can settle several bills, in one payment or several, but together never more than that amount. The database refuses it too.
+- **Tax that was entered by mistake is taken back** with `takeBackWithheld`, always with another person's yes. The company owes it again and the certificate is free for that amount. If nothing else uses the certificate, its amount can then be entered anew.
+- **The server does not work out the tax withheld.** Finance enters what the certificate says. The rate in `tax_codes` is for the screen to suggest. It starts at 2% from 1 January 2025; the front end still shows 5%.
+- **On one bill, money and write-offs go to the oldest invoice first.** So what is left on an invoice is worked out and never stored, and nobody chooses among the invoices of one bill. A bill is one stay and one purchase order, so it rarely has more than one.
+- **Terms are days on the account** (30 unless Finance says otherwise). An invoice says its last day to pay and keeps it. What is owed is shown by how late it is: not due, 1 to 30, 31 to 60, 61 to 90 and over 90 days, and what is on no invoice yet. An invoice from before this part says no day and counts as due at once. **A line counts from the day it was first due to that company**, also when a credit note took it off, or it moved to another bill and was invoiced again. So a credit note and a new invoice never make an old debt look new. The new paper shows that first day too.
+- **A statement is made from the bills**, a line for each bill and day, payment and refund, so it agrees with the journal. It also lists the invoices that are not paid.
+- **A credit note takes whole lines off an invoice**, with the tax they were charged with, also when the rate has changed. The invoice stays as it was handed over. The lines are then on no invoice, and can be voided, moved or invoiced again. The credit note by itself makes nobody owe less, so it needs no second person; the void does. Only Finance and managers make one. Credit notes have their own numbers, without gaps (`CN-00001`).
+- **A void, a write-off and a refund are not credit notes here.** The front end lists all three as such. Only a change to an invoice needs one: a write-off says that the money will not come, and leaves the sale, its tax and the invoice as they are.
+- **A write-off** always needs a yes, and covers at most what was charged and not paid. If the debt is paid after all, a void of the write-off brings it back, again with a yes. While a write-off is on a bill, nothing may bring the bill below what was paid: a debt that was given up must not become a refund.
+- **The accountant's codes** are in `gl_accounts`; the four-digit codes it starts with are examples. A new code counts for later exports.
+- **Only closed days are exported**, because they never change. The front end also exports the open day, which could then be brought in twice with other amounts. The open day is still shown. `journal_exports` keeps who took which days. The codes and the export are for Finance and managers. If an account has no code, nothing is exported (`NO_CODE`).
+- **What a company owes, how late it is and for which guests** is only for the Finance screens (`finance.accounts`). Whoever checks guests in or out gets the names of the companies (`finance.accountNames`).
+
+**Not in Part 12a**
+
+- **State consumption tax and the tourism levy are stored and not charged**, as in the front end. To charge them, each needs an entry, a line on the papers and a journal account of its own. That is Part 12c, after an accountant has said how they are worked out.
+- Money paid too much on one bill of a company can't be moved to another of its bills. It is refunded.
+- **A balance on a company's account**, for money that is for no bill yet, is a later plan. Until then such money is booked first or sent back.
+- Supplier bills belong to Parts 14 and 19b.
+
+**Nigerian tax rules, looked up on 1 January 2027**
+
+| Rule | Source | How sure |
+|---|---|---|
+| VAT is 7.5% | Nigeria Tax Act 2025, in force since 1 January 2026; the rate from [an article of 28 May 2026](https://www.legal500.com/intelligence/nigeria/tax/examination-of-the-value-added-tax-provisions-under-the-nigeria-tax-act-2025) | The text of section 147 could not be opened |
+| Services without a rate of their own: 2% withheld. Rent and hire: 10% | [Deduction of Tax at Source (Withholding) Regulations 2024](https://assets.kpmg.com/content/dam/kpmg/ng/pdf/2024/10/Deduction%20of%20Tax%20at%20Source%20%28Withholding%29%20Regulations%202024_Gazetted.pdf), S.I. 34 of 2024, gazetted 2 October 2024, in force since 1 January 2025; rates as listed by [PwC, 29 May 2026](https://taxsummaries.pwc.com/nigeria/corporate/withholding-taxes) | The gazette was read, but its table of rates could not be |
+| The rate is double for a supplier without a tax number | The same regulations, 3(c) | Read |
+| Whoever withholds gives the supplier a receipt | The same regulations, 8(1) | Read. It names the amounts and the month. It does not say that each payment or bill needs one of its own |
+| Some customers are appointed to withhold VAT as well | Nigeria Revenue Service, Information Circular 2026/05, 29 June 2026, as told by [KPMG, 7 October 2026](https://kpmg.com/us/en/taxnewsflash/news/2026/10/nigeria-vat-administration-guidance.html) | The circular itself was not read |
+
+**An accountant must confirm:**
+
+1. that a hotel stay is a service at 2%, and whether a hall is hire at 10%;
+2. that tax is withheld on the amount before VAT (no source that was read says so), and when small suppliers and payments on the spot are exempt;
+3. how VAT that an appointed customer withholds is recorded. The server has no place for it yet, so such a bill stays partly owed;
+4. whether the VAT of a debt that is written off can be claimed back. The server does not lower it;
+5. that a credit note uses the VAT rate of the original charge, and what it must say;
+6. the account codes, and that withheld tax is an asset until the hotel uses it;
+7. that a company's money for nights to come may sit in Company accounts, where the server puts it, and not in Advance deposits;
+8. that one withholding receipt may cover several bills, and that 10% is a fair limit for one person.
 
 **The stay (Part 8a).** The code is in `modules/frontOffice`, `security`, `housekeeping` and `guests`:
 
@@ -839,7 +885,7 @@ A job writes down the shifts that ended, also those that ended while the server 
 | Settings | `setHotelName, setHotelDetails, setBookingPolicy, setExtras` |
 | Front Office | `checkIn, walkIn, checkOut, extendStay, leaveEarly, moveRoom, setLateCheckout, addStayNote, handOverShift` |
 | Bills | `postCharge, postLateCharge, voidCharge, giveDiscount, moveCharges, billCompany, takePayment (guest, group or company, in one or more parts), askRefund, markRefundPaid, issueInvoice, issueCreditNote` |
-| Finance | `closeDay, openAccount, changeAccount, receiveOnAccount (with tax withheld), writeOff, setAccountCode, exportJournal, recordSupplierBill, paySupplier` |
+| Finance | `closeDay, openAccount, changeAccount, receiveOnAccount (with tax withheld), recordWithheld, takeBackWithheld, creditInvoice, writeOff, setAccountCode, exportJournal, recordSupplierBill, paySupplier` |
 | Approvals | `approve, decline, askAgain, setApprovers` |
 | Housekeeping | `setCleaning (Part 8a; Part 13 puts the next four in its place), assignRooms, startCleaning, finishCleaning, inspectRoom, requestRush, setDnd, recordWelfareCheck, logFoundItem, returnFoundItem` |
 | Guests | `addGuest, updateGuest, addGuestNote, mergeGuests, showIdNumber, addRequest, finishRequest, setWakeUp, bookPickup, issueGuestLink, endGuestLink` |
@@ -1353,7 +1399,7 @@ Each letter is one pull request, and in Parts 13 to 25 the server and front end 
 | **9. Front desk live** | F (a), S (b) | (a) Front Office, Reservations, room board and a plain "Close the day" page: async, then on the server. (b) Load test and fixes | Two browsers sell the last room in Playwright and one is told no. 40 desks: 95% of commands under 100 ms. |
 | **10. Signature** | S (a, c), F (b) | (a) The setting for each desk, which desk a computer is, pairing, requests and their messages (10.5), frozen cards, walk-ins, signing on this screen and on paper. (b) **The screens are built** in Nexura-UI (pull request 186): the tablet's page, the desk's side and the setting, with two windows of one browser talking to each other. What is left is to put the live events in the place of `openLink` in `signLink.ts`. (c) The signature pad: a trial of SigCaptX first, then the adapter, its permission and the test signature | (a, b) Signed with a real pen on the bought tablet. A changed rate makes the signature stale. A card printed a week later matches its hash. A desk changed from one device to another keeps and prints its old signatures. (c) **Signed on a real pad on a Windows desk, with the internet off**, after the card was read on the desk's screen. With the pad unplugged, the guest still checks in. The tablet does not wait for (c). |
 | **11. Windows** | S | (a) Installer, service, disk test, upgrade with way back; it switches the PC's sleep off (4.4). (b) Backup and restore | On a clean Windows PC, no typing of commands. **The plug pulled 20 times during use: nothing confirmed is lost.** Restore on a second PC from an old backup with only the rescue code; no invoice number repeats. **Still unproven, to test here:** that on Windows only the service's account can read `hotel.key`. CI runs on Windows, but only in its own temporary folder, so it can't show this; the test of the file's rights is skipped there. |
-| **12. Finance** | S (a), F (b) | Accounts, write-offs, withholding, invoices, credit notes, journal, export; screens | The journal balances for a simulated month with deposits, a group and a company. |
+| **12. Finance** | S (a, c), F (b) | (a) Accounts, write-offs, withholding, invoices, credit notes, journal, export. (b) The screens. (c) State consumption tax and the tourism levy on bills, once an accountant has said how | The journal balances for a simulated month with deposits, a group and a company. |
 | **13. Housekeeping and guests** | S, F | Assignment, inspection, rush, requests, wake-ups, guest links; entering a Do not disturb room (plan below) | The cleaner cannot inspect their own room. Nobody decides or reviews an entry they took part in, an unused approval ends after 30 minutes, and a saved finding can't be changed. Links tried on real phones with mobile data and with Private DNS on. |
 | **14. Stores** | S, F | Movements, transfers, requests, counts, holds, orders, supplier bills | Balances equal the sum of movements after a random year. |
 | **15. Restaurant** | S, F | Orders, kitchen, void, comp, pay, charge to room, table bookings, stock links | Paid-at-table sales appear in the day's revenue and VAT. |
@@ -1445,7 +1491,7 @@ Files are in `UI/mock/` unless marked. "Settings" is one table of named, checked
 | `roleAccess` CHANGES | `roles` (version), `role_departments`, `role_closed_screens` | 3 |
 | `hotelSetup`; `firstSteps`; `hotel` BUSINESS_DATE, PROPERTY_PROFILE (`UI/constants.ts`); `day` | `hotel` (one row), `business_days`, settings | 3, 5, 8 |
 | `property` ROOMS, ROOM_TYPES, RATE_PLANS | `rooms`, `room_types`, `room_type_prices`, `rate_plans`, `rate_plan_types`, `rate_plan_prices`, `rate_days`, `night_rules`. A room's number is a label; its id is separate. | 5 |
-| `tax` TAX | `tax_codes`, also for the withholding rate; amounts on `account_receipts` | 5, 12 |
+| `tax` TAX | `tax_codes`, also for the withholding rate; the tax withheld is a row in `payments` | 5, 12 |
 | `bookingPolicy`, `extras` | settings; `extras` (airport pickups too, priced per trip) | 5 |
 | `frontOffice` STAYS, ARRIVALS, LATER, DEPARTED, NO_SHOWS, CANCELLED, ENDED | `bookings` by status, `room_nights`, `booking_extras` (6); `booking_notes`, and the room and times of the stay (8) | 6, 8 |
 | `frontOffice` CHARGES, PAYMENTS, REFUNDS, MOVED_OFF, EARNED | `folios`, `folio_entries`, `payments`, `payment_allocations` (their smallest form in 6, the rest in 7), `refunds`. `reversed` → a reversal entry; `movedTo` → a pair of entries; EARNED → not needed (nightly entries). | 7 |
@@ -1456,7 +1502,7 @@ Files are in `UI/mock/` unless marked. "Settings" is one table of named, checked
 | `guestRequests` REQUESTS; `guestServices` PLANS | `guest_requests` (wake-ups and laundry are kinds), `meal_plans`, `booking_meals` | 13 |
 | `guestLinks` LINKS | `guest_links` (hash only) | 13 |
 | `approvals` LIST, APPROVERS, NAMED | `approvals`, `department_approvers`, and `reductions` for what was taken off a stay | 7 |
-| `finance` ACCOUNTS, RECEIPTS, DAYS; `settle` | `accounts`, `account_receipts`, `business_days` | 7, 8, 12 |
+| `finance` ACCOUNTS, RECEIPTS, DAYS; `settle` | `accounts`, `payments` and `payment_allocations` for what companies pay, `business_days` | 7, 8, 12 |
 | `ledgerExport` ACCOUNTS, HISTORY | `gl_accounts`, `journal_lines`, `journal_exports` | 8, 12 |
 | `invoices`, `papers`, `printTemplates` | `documents` (as issued), `invoice_entries`, `number_series`, `signatures` (with the card as signed), settings | 7, 10, 12 |
 | `payables` PAID, GUARD_BILLS | `supplier_bills`, `supplier_payments` | 14, 19b |

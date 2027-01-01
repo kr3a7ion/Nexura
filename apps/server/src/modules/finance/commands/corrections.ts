@@ -7,8 +7,8 @@ import { owedNights } from "../../../kernel/roomNights.ts";
 import { handle } from "../../../runner/handler.ts";
 import { approvable, type Doing } from "../../approvals/public.ts";
 import { mustBeWithinCredit } from "../accounts.ts";
-import { linesOf } from "../bill.ts";
-import { addDiscount, mustNotBeBelowZero, staysOn, takenOffGroup, takenOffStay, voidLine, withVat } from "../corrections.ts";
+import { linesOf, postedMoney } from "../bill.ts";
+import { addDiscount, addWriteOff, mustNotBeBelowZero, staysOn, takenOffGroup, takenOffStay, voidLine, withVat } from "../corrections.ts";
 import { postNights } from "../entries.ts";
 import { findFolio, foliosOf, getFolio, isOpen, mustBeOpen } from "../folios.ts";
 import { returnUnspent } from "../payments.ts";
@@ -50,7 +50,7 @@ function returnTo(context: Doing, bookingId: string | null): void {
   if (bookingId !== null) returnUnspent(context, foliosOf(context.db, bookingId)[0]);
 }
 
-const isFee = ({ kind }: BillLine) => kind === "cancellation fee" || kind === "no-show fee";
+const alwaysAsks = ({ kind }: BillLine) => kind === "cancellation fee" || kind === "no-show fee" || kind === "write-off";
 
 function linesToVoid({ db, refuse }: Pick<Doing<typeof contract.voidCharge.refusals>, "db" | "refuse">, folioId: string, lineIds: readonly string[]): BillLine[] {
   const all = new Map(linesOf(db, folioId).map((line) => [line.id, line]));
@@ -73,7 +73,7 @@ export const voidCharge = approvable(contract.voidCharge, {
     if (totalKobo !== told) throw refuse("PRICE_CHANGED", `These lines come to ${formatNaira(totalKobo)}.`, { details: { totalKobo } });
     const stays = Map.groupBy(lines, ({ bookingId }) => bookingId);
     return {
-      mustAsk: !isOpen(db, folio) || lines.some(isFee)
+      mustAsk: !isOpen(db, folio) || lines.some(alwaysAsks)
         || [...stays].some(([bookingId, its]) => !isWithinLimit(db, bookingId, folioId, addKobo(...its.map(withVat)))),
       folioId, subject: lineIds.toSorted().join(), amountKobo: totalKobo,
       detail: `Take off ${lines.map((line) => `${line.description} ${formatNaira(withVat(line))}`).join(", ")}`,
@@ -87,6 +87,24 @@ export const voidCharge = approvable(contract.voidCharge, {
     for (const bookingId of new Set(lines.map((line) => line.bookingId))) returnTo(context, bookingId);
     // Taking a discount back makes the bill higher.
     if (folio.accountId !== null) mustBeWithinCredit(context, folio.accountId, -addKobo(...lines.map(withVat)));
+  },
+});
+
+export const writeOff = approvable(contract.writeOff, {
+  kind: "write-off",
+  look({ folioId, amountKobo }, context) {
+    const { person, refuse } = context;
+    getFolio(context, folioId);
+    if (person.role !== "MGT" && person.role !== "FIN") throw refuse("NOT_YOURS", "Only Finance asks for a write-off.");
+    return { mustAsk: true, folioId, subject: folioId, amountKobo, detail: `Write off ${formatNaira(amountKobo)} that is owed` };
+  },
+  carryOut({ folioId, amountKobo, reason }, context, approvalId) {
+    const folio = getFolio(context, folioId);
+    const mostKobo = Math.max(0, postedMoney(context.db, { folioId }).dueKobo);
+    if (amountKobo > mostKobo) {
+      throw context.refuse("TOO_MUCH", `Bill ${folio.number} owes ${formatNaira(mostKobo)} for what was charged. No more can be written off.`, { field: "amountKobo", details: { mostKobo } });
+    }
+    addWriteOff(context, folio, amountKobo, reason, approvalId);
   },
 });
 
@@ -112,4 +130,4 @@ const markRefundPaid = handle(contract.markRefundPaid, ({ refundId, method, refe
   return {};
 });
 
-export const correctionHandlers = [giveDiscount, voidCharge, markRefundPaid];
+export const correctionHandlers = [giveDiscount, voidCharge, writeOff, markRefundPaid];

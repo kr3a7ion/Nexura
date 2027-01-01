@@ -14,10 +14,11 @@ import { approvalReaders } from "./modules/approvals/queries.ts";
 import { backupHandlers } from "./modules/backups/commands.ts";
 import { backupReaders } from "./modules/backups/queries.ts";
 import { restore } from "./modules/backups/restore.ts";
-import { companyHandlers } from "./modules/finance/commands/accounts.ts";
+import { companyHandlers, recordWithheld, takeBackWithheld } from "./modules/finance/commands/accounts.ts";
 import { billHandlers } from "./modules/finance/commands/bills.ts";
 import { closeDay } from "./modules/finance/commands/closeDay.ts";
-import { correctionHandlers, giveDiscount, voidCharge } from "./modules/finance/commands/corrections.ts";
+import { correctionHandlers, giveDiscount, voidCharge, writeOff } from "./modules/finance/commands/corrections.ts";
+import { journalHandlers } from "./modules/finance/commands/journal.ts";
 import { financeReaders } from "./modules/finance/queries.ts";
 import { arrivingHandlers } from "./modules/frontOffice/commands/arriving.ts";
 import { askToSign, showCard } from "./modules/frontOffice/commands/cards.ts";
@@ -119,9 +120,10 @@ export function createParts(passwords: Passwords = createPasswords(), wait: Wait
       ...companyHandlers,
       ...correctionHandlers,
       closeDay,
+      ...journalHandlers,
       changeRate,
       askRefund,
-      ...approvalHandlers([giveDiscount, voidCharge, changeRate, askRefund]),
+      ...approvalHandlers([giveDiscount, voidCharge, writeOff, recordWithheld, takeBackWithheld, changeRate, askRefund]),
       ...waitlistHandlers,
       ...guestHandlers,
       mergeGuests,

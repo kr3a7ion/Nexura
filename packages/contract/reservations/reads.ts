@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { PAYERS } from "../finance/bills.ts";
-import { PAYMENT_METHODS } from "../finance/payments.ts";
+import { SETTLED_BY } from "../finance/payments.ts";
 import { Id, Night } from "../property/fields.ts";
 import { PAGE, pageOf, read } from "../read.ts";
 import { BOOKING_SCREENS, BOOKING_STATUSES, SOURCES } from "./fields.ts";
@@ -68,7 +68,7 @@ export const booking = read({
         folioId: z.string(), number: z.string(), payer: z.enum(PAYERS), payerName: z.string(), totalKobo: z.int(), paidKobo: z.int(), dueKobo: z.int(),
       })),
       payments: z.array(z.object({
-        id: z.string(), amountKobo: z.int(), method: z.enum(PAYMENT_METHODS), reference: z.string(), by: z.string(), at: z.int(),
+        id: z.string(), amountKobo: z.int(), method: z.enum(SETTLED_BY), reference: z.string(), by: z.string(), at: z.int(),
       })),
       /** What the hotel's terms still ask for before keys are given, for the nights that the guest pays. */
       depositDueKobo: z.int(),

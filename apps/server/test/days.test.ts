@@ -207,9 +207,9 @@ test("a closed day can't be changed: what is put right later counts on the open 
   assert.deepEqual(journal(0), before);
   const day = night(0);
   for (const [sql, why] of [
-    [`INSERT INTO payments SELECT 'x', 1, 'cash', '', '${day}', 0, created_by, receipt_id FROM payments LIMIT 1`, /that day is closed/],
-    [`INSERT INTO payment_allocations SELECT 'x', payment_id, folio_id, -1, 0, created_by, NULL, '${day}' FROM payment_allocations LIMIT 1`, /that day is closed/],
-    ["INSERT INTO payment_allocations SELECT 'x', payment_id, folio_id, -1, 0, created_by, NULL, NULL FROM payment_allocations LIMIT 1", /that day is closed/],
+    [`INSERT INTO payments SELECT 'x', 1, 'cash', '', '${day}', 0, created_by, receipt_id, NULL FROM payments LIMIT 1`, /that day is closed/],
+    [`INSERT INTO payment_allocations SELECT 'x', payment_id, folio_id, -1, 0, created_by, NULL, '${day}', NULL FROM payment_allocations LIMIT 1`, /that day is closed/],
+    ["INSERT INTO payment_allocations SELECT 'x', payment_id, folio_id, -1, 0, created_by, NULL, NULL, NULL FROM payment_allocations LIMIT 1", /that day is closed/],
     [`INSERT INTO refunds (id, number, approval_id, folio_id, amount_kobo, method, created_at, paid_at, paid_by, paid_method, business_date)
       SELECT 'x', 'R-X', 'none', folio_id, 1, 'cash', 0, 0, created_by, 'cash', '${day}' FROM folio_entries LIMIT 1`, /that day is closed/],
     [`INSERT INTO journal_lines VALUES ('${day}', 'refunds', 'cash', 1, 0)`, /that day is closed/],

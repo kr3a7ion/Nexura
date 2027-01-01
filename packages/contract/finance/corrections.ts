@@ -13,7 +13,7 @@ import { PAYMENT_METHODS } from "./payments.ts";
  */
 export const DESK_LIMIT_KOBO = 500_000;
 
-const Reason = z.string().trim().min(3, "Say why.").max(200);
+export const Reason = z.string().trim().min(3, "Say why.").max(200);
 const amountKobo = z.int().positive("Enter an amount above zero.").max(1_000_000_000_000);
 
 /** Takes an amount off what was charged. For nights still to come, change their rate. */
@@ -26,8 +26,8 @@ export const giveDiscount = command({
 });
 
 /**
- * Takes lines off a bill, each with its VAT. They stay on it, marked. A cancellation or no-show fee, and anything on a bill
- * that is closed, always needs a yes.
+ * Takes lines off a bill, each with its VAT. They stay on it, marked. A cancellation or no-show fee, a write-off, and
+ * anything on a bill that is closed, always needs a yes.
  */
 export const voidCharge = command({
   name: "finance.voidCharge",
@@ -46,6 +46,18 @@ export const voidCharge = command({
     /** `details.totalKobo` is what the lines come to. */
     PRICE_CHANGED: 409,
   },
+});
+
+/**
+ * Gives up what a guest or a company owes and will not pay. It always needs a yes. The charges, their VAT and the invoice
+ * stay as they were. When the debt is paid after all, a void of the write-off brings it back.
+ */
+export const writeOff = command({
+  name: "finance.writeOff",
+  screens: ["finance-folio", "city-ledger"],
+  input: z.strictObject({ folioId: Id, amountKobo, reason: Reason }),
+  result: Asked,
+  refusals: { NO_SUCH_BILL: 404, /** Only Finance and managers. */ NOT_YOURS: 403, /** `details.mostKobo` is what is charged and not paid. */ TOO_MUCH: 409 },
 });
 
 /** Asks to give back money that was paid above a bill. It always needs a yes, and then waits to be handed over. */

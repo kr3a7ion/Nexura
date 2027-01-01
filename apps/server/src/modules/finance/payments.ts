@@ -1,25 +1,40 @@
 // Money that came in, the receipt for it, and the bills it is for.
 import crypto from "node:crypto";
 import type { Receipt } from "@hms/contract/finance/documents";
-import type { PaymentIn } from "@hms/contract/finance/payments";
-import { addKobo, subKobo, type Kobo } from "@hms/contract/money";
+import type { SETTLED_BY } from "@hms/contract/finance/payments";
+import { addKobo, formatNaira, subKobo, type Kobo } from "@hms/contract/money";
 import { businessDate } from "../../kernel/businessDate.ts";
 import type { Db } from "../../kernel/db.ts";
 import { billMoney, extrasOn, nightsOn, type Agreed, type BillMoney } from "./bill.ts";
-import { issue } from "./documents.ts";
+import { issue, type About } from "./documents.ts";
 import { findFolio, payerOf, type Folio, type Writing } from "./folios.ts";
 
-/** Gives a part of a payment to a bill, or with less than zero takes it away again, to another bill or as a refund. */
-export function allocate({ db, now, person, changed }: Writing, paymentId: string, folioId: string, amountKobo: Kobo, refundId: string | null = null): void {
+export interface Settling {
+  amountKobo: Kobo;
+  method: (typeof SETTLED_BY)[number];
+  /** From the card machine or the bank, or the number of a tax certificate. */
+  reference: string;
+  /** Of tax withheld. */
+  certificateId?: string;
+}
+
+/** Payments, and the parts of bills that they settle together. */
+export interface Lot {
+  payments: readonly Settling[];
+  parts: readonly { folio: Folio; amountKobo: Kobo }[];
+}
+
+/** Gives a part of a payment to a bill, or with less than zero takes it away again: to another bill, as a refund, or as tax entered by mistake. */
+export function allocate({ db, now, person, changed }: Writing, paymentId: string, folioId: string, amountKobo: Kobo, { refundId = null, takenBackId = null }: { refundId?: string | null; takenBackId?: string | null } = {}): void {
   const id = crypto.randomUUIDv7();
   const day = businessDate(db)!;
-  db.prepare("INSERT INTO payment_allocations (id, payment_id, folio_id, amount_kobo, business_date, created_at, created_by, refund_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-    .run(id, paymentId, folioId, amountKobo, day, now, person.personId, refundId);
-  const after = { paymentId, folioId, amountKobo, businessDate: day, refundId };
+  db.prepare("INSERT INTO payment_allocations (id, payment_id, folio_id, amount_kobo, business_date, created_at, created_by, refund_id, taken_back_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .run(id, paymentId, folioId, amountKobo, day, now, person.personId, refundId, takenBackId);
+  const after = { paymentId, folioId, amountKobo, businessDate: day, refundId, takenBackId };
   changed({ topic: "bills", record: "paymentAllocation", id, version: 1, before: null, after, central: after });
 }
 
-function purposeOf(db: Db, folio: Folio, before: BillMoney, dueKobo: Kobo): Receipt["purpose"] {
+function purposeOf(db: Db, folio: About, before: Pick<BillMoney, "paidKobo">, dueKobo: Kobo): Receipt["purpose"] {
   // A group pays ahead, before its guests are named and their rooms are on the bill.
   const isPaid = payerOf(folio) === "group" ? dueKobo === 0 : dueKobo <= 0;
   if (isPaid) return "paid in full";
@@ -27,26 +42,47 @@ function purposeOf(db: Db, folio: Folio, before: BillMoney, dueKobo: Kobo): Rece
   return isAhead && before.paidKobo === 0 && payerOf(folio) !== "company" ? "deposit" : "part payment";
 }
 
-/** Takes money onto a bill, with one receipt. It counts on the day the books are on, whatever the clock says. */
-export function takePayment(context: Writing, folio: Folio, payments: readonly PaymentIn[]): { id: string; number: string } {
+/** Takes money onto a bill, with one receipt. */
+export const takePayment = (context: Writing, folio: Folio, payments: readonly Settling[]) =>
+  receive(context, folio, [{ payments, parts: [{ folio, amountKobo: addKobo(...payments.map(({ amountKobo }) => amountKobo)) }] }]);
+
+/**
+ * One receipt for all lots. `about` is the bill, or the company's account. It counts
+ * on the day the books are on, whatever the clock says.
+ */
+export function receive(context: Writing, about: About, lots: readonly Lot[]): { id: string; number: string } {
   const { db, now, person, changed } = context;
-  const before = billMoney(db, { folioId: folio.id });
+  const payments = lots.flatMap((lot) => lot.payments);
+  const ofBill = [...Map.groupBy(lots.flatMap(({ parts }) => parts), ({ folio }) => folio.id).values()]
+    .map((its) => ({ folio: its[0]!.folio, amountKobo: addKobo(...its.map(({ amountKobo }) => amountKobo)) }));
+  const bills = ofBill.map(({ folio }) => billMoney(db, { folioId: folio.id }));
+  const before = (money: "vatKobo" | "totalKobo" | "paidKobo" | "dueKobo") => addKobo(...bills.map((bill) => bill[money]));
   const amountKobo = addKobo(...payments.map((payment) => payment.amountKobo));
-  const dueKobo = subKobo(before.dueKobo, amountKobo);
-  const receipt = issue(context, folio, amountKobo, {
-    kind: "receipt", purpose: purposeOf(db, folio, before, dueKobo), amountKobo, payments: [...payments],
-    vatKobo: before.vatKobo, totalKobo: before.totalKobo, paidKobo: addKobo(before.paidKobo, amountKobo), dueKobo,
+  const dueKobo = subKobo(before("dueKobo"), amountKobo);
+  const receipt = issue(context, about, amountKobo, {
+    kind: "receipt", purpose: purposeOf(db, about, { paidKobo: before("paidKobo") }, dueKobo), amountKobo,
+    payments: payments.map(({ method, reference, amountKobo }) => ({ method, reference, amountKobo })),
+    ...(about.id === null ? { bills: ofBill.map(({ folio, amountKobo }) => ({ folioNumber: folio.number, reference: folio.reference, amountKobo })) } : {}),
+    vatKobo: before("vatKobo"), totalKobo: before("totalKobo"), paidKobo: addKobo(before("paidKobo"), amountKobo), dueKobo,
   });
   const day = businessDate(db)!;
-  for (const payment of payments) {
-    const id = crypto.randomUUIDv7();
-    db.prepare(`
-      INSERT INTO payments (id, amount_kobo, method, reference, business_date, created_at, created_by, receipt_id)
-      VALUES (@id, @amountKobo, @method, @reference, @day, @now, @by, @receiptId)`)
-      .run({ ...payment, id, day, now, by: person.personId, receiptId: receipt.id });
-    const after = { ...payment, businessDate: day, receiptId: receipt.id };
-    changed({ topic: "bills", record: "payment", id, version: 1, before: null, after, central: after });
-    allocate(context, id, folio.id, payment.amountKobo);
+  for (const { payments, parts } of lots) {
+    const open = parts.map(({ folio, amountKobo }) => ({ folioId: folio.id, leftKobo: amountKobo }));
+    for (const { certificateId = null, ...payment } of payments) {
+      const id = crypto.randomUUIDv7();
+      const after = { ...payment, businessDate: day, receiptId: receipt.id, certificateId };
+      db.prepare(`
+        INSERT INTO payments (id, amount_kobo, method, reference, business_date, created_at, created_by, receipt_id, certificate_id)
+        VALUES (@id, @amountKobo, @method, @reference, @businessDate, @now, @by, @receiptId, @certificateId)`).run({ ...after, id, now, by: person.personId });
+      changed({ topic: "bills", record: "payment", id, version: 1, before: null, after, central: after });
+      let leftKobo = payment.amountKobo;
+      for (const bill of open) {
+        const partKobo = Math.min(leftKobo, bill.leftKobo);
+        if (partKobo > 0) allocate(context, id, bill.folioId, partKobo);
+        bill.leftKobo = subKobo(bill.leftKobo, partKobo);
+        leftKobo = subKobo(leftKobo, partKobo);
+      }
+    }
   }
   return receipt;
 }
@@ -96,14 +132,18 @@ export function returnUnspent(context: Writing, own: Folio): void {
   }
 }
 
+/** A company has no balance for money without a bill, so the message says what to do with the rest. */
+export const sayTooMuch = ({ number, accountId }: Folio, dueKobo: Kobo): string =>
+  `Only ${formatNaira(Math.max(0, dueKobo))} is still owed on bill ${number}.${accountId === null ? "" : " If the company paid more, first book what the rest is for and bill the company, or send the rest back."}`;
+
 /** What was paid onto a bill, and is still there. */
 export const paymentsOn = (db: Db, folioId: string) => db.prepare(`
   SELECT p.id, a.amount_kobo AS amountKobo, p.method, p.reference, s.name AS "by", p.created_at AS at, p.receipt_id AS receiptId, d.number AS receiptNumber,
          (SELECT f.number FROM payment_allocations o JOIN folios f ON f.id = o.folio_id
-          WHERE o.rowid = (SELECT min(rowid) FROM payment_allocations WHERE payment_id = p.id) AND o.folio_id <> @folioId) AS cameFrom
+          WHERE o.rowid = (SELECT min(rowid) FROM payment_allocations WHERE payment_id = p.id) AND o.folio_id <> @folioId AND f.account_id IS NULL) AS cameFrom
   FROM (SELECT payment_id, sum(amount_kobo) AS amount_kobo FROM payment_allocations WHERE folio_id = @folioId GROUP BY payment_id HAVING sum(amount_kobo) > 0) a
     JOIN payments p ON p.id = a.payment_id JOIN staff s ON s.id = p.created_by LEFT JOIN documents d ON d.id = p.receipt_id
   ORDER BY p.rowid`).all({ folioId }) as {
-    id: string; amountKobo: Kobo; method: PaymentIn["method"]; reference: string; by: string; at: number;
+    id: string; amountKobo: Kobo; method: Settling["method"]; reference: string; by: string; at: number;
     receiptId: string | null; receiptNumber: string | null; cameFrom: string | null;
   }[];

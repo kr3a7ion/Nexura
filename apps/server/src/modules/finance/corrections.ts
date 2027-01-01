@@ -5,7 +5,7 @@ import type { AppError } from "../../kernel/appError.ts";
 import { businessDate } from "../../kernel/businessDate.ts";
 import type { Db } from "../../kernel/db.ts";
 import { vatOn, vatWithin } from "../../kernel/tax.ts";
-import { linesOf, nightsOn } from "./bill.ts";
+import { linesOf, nightsOn, postedMoney } from "./bill.ts";
 import { addEntry } from "./entries.ts";
 import { findFolio, type Folio, type Writing } from "./folios.ts";
 import { toInvoice } from "./invoices.ts";
@@ -29,8 +29,15 @@ export const takenOffGroup = (db: Db, folioId: string): Kobo => db.prepare(`
 export const staysOn = (db: Db, folioId: string) =>
   db.prepare("SELECT DISTINCT booking_id FROM folio_entries WHERE folio_id = ? AND booking_id IS NOT NULL").pluck().all(folioId) as string[];
 
-/** What is on an invoice is settled there, so only the rest can become less. This keeps every bill at zero or more. */
+/**
+ * What is on an invoice is settled there, so only the rest can become less. This keeps every bill at zero or more. And a
+ * write-off is only for what is owed: if the bill gets lower, it must not turn into money for the payer.
+ */
 export function mustNotBeBelowZero({ db, refuse }: { db: Db; refuse(code: "BELOW_ZERO", message: string): AppError }, { id, number }: Folio): void {
+  const { dueKobo } = postedMoney(db, { folioId: id });
+  if (dueKobo < 0 && linesOf(db, id).some(({ kind, counts }) => kind === "write-off" && counts)) {
+    throw refuse("BELOW_ZERO", `Part of bill ${number} was written off, and less than that would now be owed. Take the write-off back first.`);
+  }
   if (toInvoice(db, id).totalKobo >= 0) return;
   throw refuse("BELOW_ZERO", `More would then be off bill ${number} than was charged on it and is on no invoice yet.`);
 }
@@ -49,6 +56,14 @@ export function addDiscount(context: Writing, folio: Folio, withVatKobo: Kobo, r
     amountKobo: subKobo(vatKobo, withVatKobo), vatKobo: subKobo(0, vatKobo),
   });
   recordReduction(context, id, withVatKobo, reason, approvalId);
+}
+
+/** Gives up a part of what is owed. The tax stays as it was charged. It counts as taken off the stay, so taking it back leaves the desk's limit as it was. */
+export function addWriteOff(context: Writing, folio: Folio, amountKobo: Kobo, reason: string, approvalId: string | null): void {
+  const id = addEntry(context, folio.id, {
+    kind: "write-off", category: "", description: "Written off", bookingId: folio.bookingId, night: null, quantity: 1, amountKobo: subKobo(0, amountKobo), vatKobo: 0,
+  });
+  recordReduction(context, id, amountKobo, reason, approvalId);
 }
 
 const answerLine = (context: Writing, folioId: string, line: BillLine): string =>

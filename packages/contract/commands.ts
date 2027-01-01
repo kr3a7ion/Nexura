@@ -1,9 +1,11 @@
 import { approve, askAgain, decline, setApprovers } from "./approvals/approvals.ts";
 import type { Command } from "./command.ts";
-import { changeAccount, openAccount } from "./finance/accounts.ts";
+import { changeAccount, openAccount, receiveOnAccount, recordWithheld, takeBackWithheld } from "./finance/accounts.ts";
 import { billCompany, issueInvoice, moveCharges, postCharge, postLateCharge, takePayment } from "./finance/bills.ts";
 import { closeDay } from "./finance/days.ts";
-import { askRefund, giveDiscount, markRefundPaid, voidCharge } from "./finance/corrections.ts";
+import { askRefund, giveDiscount, markRefundPaid, voidCharge, writeOff } from "./finance/corrections.ts";
+import { creditInvoice } from "./finance/invoices.ts";
+import { exportJournal, setAccountCode } from "./finance/journal.ts";
 import { addStayNote, checkIn, checkOut, extendStay, leaveEarly, moveRoom, setLateCheckout, walkIn } from "./frontOffice/stays.ts";
 import { addGuest, addGuestNote, mergeGuests, showIdNumber, updateGuest } from "./guests/guests.ts";
 import { setCleaning } from "./housekeeping/cleaning.ts";
@@ -53,8 +55,8 @@ export const commands: readonly Command[] = [
   addToWaitlist, changeWaitlistEntry, moveOnWaitlist, noteWaitlistCall, removeFromWaitlist, offerRoom, endOffer, bookFromWaitlist,
   checkIn, walkIn, checkOut, leaveEarly, extendStay, moveRoom, setLateCheckout, addStayNote, showCode, setCleaning,
   setDeskSigning, makePairCode, pairTablet, unpairTablet, askToSign, cancelSigning, reportShown, submitSignature, signOnScreen, showCard,
-  postCharge, postLateCharge, takePayment, moveCharges, billCompany, issueInvoice, openAccount, changeAccount,
-  giveDiscount, voidCharge, askRefund, markRefundPaid, closeDay,
+  postCharge, postLateCharge, takePayment, moveCharges, billCompany, issueInvoice, openAccount, changeAccount, receiveOnAccount, recordWithheld, takeBackWithheld,
+  giveDiscount, voidCharge, writeOff, askRefund, markRefundPaid, creditInvoice, closeDay, setAccountCode, exportJournal,
   approve, decline, askAgain, setApprovers,
   addGuest, updateGuest, addGuestNote, mergeGuests, showIdNumber,
 ];

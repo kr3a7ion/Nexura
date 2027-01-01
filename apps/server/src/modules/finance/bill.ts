@@ -91,6 +91,12 @@ function moneyOf(db: Db, of: Of, toCome: readonly Agreed[]): BillMoney {
   return { netKobo, vatKobo, totalKobo, paidKobo, dueKobo: subKobo(totalKobo, paidKobo) };
 }
 
+/** What was paid on a bill, `f.id`, and what was written off. */
+export const SETTLED = `
+  (SELECT coalesce(sum(amount_kobo), 0) FROM payment_allocations WHERE folio_id = f.id)
+    - (SELECT coalesce(sum(amount_kobo), 0) FROM folio_entries WHERE folio_id = f.id AND kind = 'write-off')`;
+export const settledOn = (db: Db, folioId: string) => db.prepare(`SELECT ${SETTLED} FROM folios f WHERE id = ?`).pluck().get(folioId) as Kobo;
+
 /** With the nights and extras still to come. */
 export const billMoney = (db: Db, of: Of): BillMoney => moneyOf(db, of, [...nightsOn(db, of), ...extrasOn(db, of)]);
 
@@ -127,7 +133,7 @@ export function linesOf(db: Db, folioId: string): BillLine[] {
     SELECT e.id, e.kind, e.category, e.description, e.booking_id AS bookingId, e.night, e.quantity, e.amount_kobo AS amountKobo,
            coalesce(v.amount_kobo, 0) AS vatKobo, 'posted' AS charge, e.answers_id IS NULL AND a.id IS NULL AS counts,
            (SELECT f.number FROM folio_entries m JOIN folios f ON f.id = m.folio_id WHERE m.moved_from_id = e.id) AS movedTo,
-           (SELECT d.number FROM invoice_entries i JOIN documents d ON d.id = i.invoice_id WHERE i.entry_id = e.id) AS invoiceNumber,
+           (SELECT d.number FROM invoice_entries i JOIN documents d ON d.id = i.invoice_id WHERE i.entry_id = e.id AND i.credit_note_id IS NULL) AS invoiceNumber,
            (SELECT reason FROM reductions WHERE entry_id = e.id) AS reason, e.created_at AS at, s.name AS "by"
     FROM folio_entries e JOIN staff s ON s.id = e.created_by
       LEFT JOIN folio_entries v ON v.of_entry_id = e.id LEFT JOIN folio_entries a ON a.answers_id = e.id

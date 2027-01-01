@@ -1,15 +1,17 @@
 import * as contract from "@hms/contract/finance/bills";
+import { creditInvoice as creditContract } from "@hms/contract/finance/invoices";
 import { addKobo, formatNaira, mulKobo } from "@hms/contract/money";
 import type { z } from "zod";
 import { businessDate } from "../../../kernel/businessDate.ts";
 import { vatOn } from "../../../kernel/tax.ts";
 import { handle, type Context } from "../../../runner/handler.ts";
 import { mustBeWithinCredit } from "../accounts.ts";
-import { billMoney } from "../bill.ts";
+import { billMoney, linesOf } from "../bill.ts";
+import { withVat } from "../corrections.ts";
 import { addEntry } from "../entries.ts";
-import { getFolio, isOpen, mustBeOpen, type Folio } from "../folios.ts";
-import { invoiceFolio, toInvoice } from "../invoices.ts";
-import { takePayment as take } from "../payments.ts";
+import { findFolio, getFolio, isOpen, mustBeOpen, type Folio } from "../folios.ts";
+import { credit, invoiceFolio, invoicesOn, toInvoice } from "../invoices.ts";
+import { sayTooMuch, takePayment as take } from "../payments.ts";
 
 function charge(context: Context<Omit<typeof contract.postCharge.refusals, "NO_SUCH_BILL" | "NOT_OPEN">>, folio: Folio, input: z.output<typeof contract.postCharge.input>) {
   const { db, refuse } = context;
@@ -47,9 +49,10 @@ const takePayment = handle(contract.takePayment, ({ folioId, payments, dueKobo: 
   if (dueKobo !== told) {
     throw refuse("BILL_CHANGED", `Bill ${folio.number} now asks for ${formatNaira(dueKobo)}. Look at it before you take money.`, { details: { dueKobo } });
   }
-  if (!isOpen(db, folio)) {
-    if (dueKobo <= 0) throw refuse("NOT_OPEN", `Bill ${folio.number} is closed, and nothing is owed on it.`);
-    if (addKobo(...payments.map(({ amountKobo }) => amountKobo)) > dueKobo) throw refuse("TOO_MUCH", `Only ${formatNaira(dueKobo)} is still owed.`, { field: "payments" });
+  const isEnded = !isOpen(db, folio);
+  if (isEnded && dueKobo <= 0) throw refuse("NOT_OPEN", `Bill ${folio.number} is closed, and nothing is owed on it.`);
+  if ((isEnded || folio.accountId !== null) && addKobo(...payments.map(({ amountKobo }) => amountKobo)) > dueKobo) {
+    throw refuse("TOO_MUCH", sayTooMuch(folio, dueKobo), { field: "payments" });
   }
   const receipt = take(context, folio, payments);
   return { receiptId: receipt.id, receiptNumber: receipt.number, dueKobo: billMoney(db, { folioId }).dueKobo };
@@ -67,4 +70,20 @@ const issueInvoice = handle(contract.issueInvoice, ({ folioId, totalKobo: told }
   return { invoiceId: id, invoiceNumber: number };
 });
 
-export const billHandlers = [postCharge, postLateCharge, takePayment, issueInvoice];
+const creditInvoice = handle(creditContract, ({ invoiceId, lineIds, totalKobo: told, reason }, context) => {
+  const { db, person, refuse } = context;
+  if (person.role !== "MGT" && person.role !== "FIN") throw refuse("NOT_YOURS", "Only Finance makes credit notes.");
+  const folioId = db.prepare("SELECT folio_id FROM documents WHERE id = ? AND kind = 'invoice'").pluck().get(invoiceId) as string | undefined;
+  if (!folioId) throw refuse("NO_SUCH_INVOICE", "There is no such invoice.");
+  const invoice = invoicesOn(db, folioId).find(({ id }) => id === invoiceId)!;
+  const on = linesOf(db, folioId).filter(({ invoiceNumber }) => invoiceNumber === invoice.number);
+  const lines = on.filter(({ id }) => lineIds.includes(id));
+  if (lines.length < lineIds.length) throw refuse("NO_SUCH_LINE", `A line you chose is not on invoice ${invoice.number} any more. Look at the bill again.`);
+  const totalKobo = addKobo(...lines.map(withVat));
+  if (totalKobo !== told) throw refuse("PRICE_CHANGED", `These lines come to ${formatNaira(totalKobo)}.`, { details: { totalKobo } });
+  if (totalKobo > addKobo(...on.map(withVat))) throw refuse("BELOW_ZERO", `Invoice ${invoice.number} would then have more discounts than charges. Credit those discounts as well.`);
+  const { id, number } = credit(context, findFolio(db, folioId)!, invoice, lines, reason);
+  return { creditNoteId: id, creditNoteNumber: number };
+});
+
+export const billHandlers = [postCharge, postLateCharge, takePayment, issueInvoice, creditInvoice];
