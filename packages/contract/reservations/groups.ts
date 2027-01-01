@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { command } from "../command.ts";
 import { Email, Phone } from "../contact.ts";
-import { PAYMENT_METHODS } from "../finance/payments.ts";
+import { SETTLED_BY } from "../finance/payments.ts";
 import { Id, Night, NIGHTS_AHEAD } from "../property/fields.ts";
 import { PAGE, pageOf, read } from "../read.ts";
 import { Booked, NEW_BOOKING_REFUSALS, NewBooking } from "./bookings.ts";
@@ -164,7 +164,7 @@ export const group = read({
       /** The rooming list: the guests who are booked, and those whose booking ended. */
       bookings: z.array(BookingSummary),
       payments: z.array(z.object({
-        id: z.string(), amountKobo: z.int(), method: z.enum(PAYMENT_METHODS), reference: z.string(), by: z.string(), at: z.int(),
+        id: z.string(), amountKobo: z.int(), method: z.enum(SETTLED_BY), reference: z.string(), by: z.string(), at: z.int(),
       })),
     }).nullable(),
   }),

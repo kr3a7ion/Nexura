@@ -129,8 +129,8 @@ test("tax: each rate from its day, later ones listed, none in the past", async (
   assert.equal((await set("consumption", 2001, 1)).body.error.code, "INVALID_INPUT");
 
   const rates = (n: number) => ["vat", "tourismLevy", "consumption", "withholding"].map((kind) => taxRateOn(server.db, kind as "vat", night(n)));
-  assert.deepEqual(rates(29), [750, 100, 0, 500]);
-  assert.deepEqual(rates(30), [1250, 100, 0, 500]);
+  assert.deepEqual(rates(29), [750, 100, 0, 200]);
+  assert.deepEqual(rates(30), [1250, 100, 0, 200]);
   assert.deepEqual((await manager.read("property/taxes")).body.items[0], { kind: "vat", rateBp: 750, later: [{ from: night(30), rateBp: 1250 }] });
 });
 

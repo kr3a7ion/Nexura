@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import type { Db } from "./db.ts";
 
 /** How many digits each number has at least. */
-const DIGITS = { booking: 4, guest: 3, group: 3, waitlist: 3, account: 3, receipt: 5, invoice: 5, approval: 3, refund: 3 };
+const DIGITS = { booking: 4, guest: 3, group: 3, waitlist: 3, account: 3, receipt: 5, invoice: 5, "credit note": 5, approval: 3, refund: 3 };
 /** Without letters and digits that look alike. */
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
@@ -30,8 +30,9 @@ export function nthOf(db: Db, number: string, n: number): string {
 export function beginSeries(db: Db, at: number): void {
   const letters = Array.from({ length: 4 }, () => ALPHABET[crypto.randomInt(ALPHABET.length)]).join("");
   db.prepare(`
-    INSERT INTO number_series (letters, begun_at, last_receipt, last_invoice, reason)
+    INSERT INTO number_series (letters, begun_at, last_receipt, last_invoice, last_credit_note, reason)
     SELECT ?, ?, (SELECT number FROM documents WHERE kind = 'receipt' ORDER BY n DESC LIMIT 1),
-      (SELECT number FROM documents WHERE kind = 'invoice' ORDER BY n DESC LIMIT 1), ?`)
-    .run(letters, at, "The records went back to an earlier copy. Receipts and invoices given out after it may be on paper, and their records are lost.");
+      (SELECT number FROM documents WHERE kind = 'invoice' ORDER BY n DESC LIMIT 1),
+      (SELECT number FROM documents WHERE kind = 'credit note' ORDER BY n DESC LIMIT 1), ?`)
+    .run(letters, at, "The records went back to an earlier copy. Receipts, invoices and credit notes given out after it may be on paper, and their records are lost.");
 }

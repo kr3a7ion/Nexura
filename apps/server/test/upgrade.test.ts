@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { pino } from "pino";
 import { onTestFinished, test, vi } from "vitest";
 import { timeOn } from "../src/kernel/businessDate.ts";
-import { openDatabase } from "../src/kernel/db.ts";
+import { openDatabase, type Db } from "../src/kernel/db.ts";
 import { openHotelKey } from "../src/kernel/hotelKey.ts";
 import { runMigrations } from "../src/kernel/migrate.ts";
 import { addNights } from "../src/kernel/nights.ts";
@@ -31,6 +32,10 @@ function openOlder(before: string) {
   run(migrationsBefore(before));
   return { db, migrate: (until?: string) => run(until ? migrationsBefore(until) : SHIPPED) };
 }
+
+/** Without the two rows that Part 12 adds to tables that were there. */
+const rowsOf = (db: Db, table: string) => (db.prepare(`SELECT * FROM "${table}"`).all() as { id?: string; name?: string }[])
+  .filter(({ id, name }) => id !== "withholding-2025" && name !== "credit note") as object[];
 
 test("the tables for rooms arrive in a hotel that already has people and settings, and touch neither", () => {
   const { db, migrate } = openOlder("0003");
@@ -66,7 +71,7 @@ test("the tables for bookings arrive in a hotel with rooms, prices and closed ro
     INSERT INTO extras VALUES (0, 'Breakfast', 450000, 'night');`);
   closeRoom(db, { roomId: "201", from: TODAY, until: null, reason: "Broken window" }, { personId: "p", now: 0, today: TODAY });
   const tables = db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT IN ('number_gaps', 'schema_migrations', 'room_nights')").pluck().all() as string[];
-  const kept = () => tables.map((table) => db.prepare(`SELECT * FROM "${table}"`).all() as object[]);
+  const kept = () => tables.map((table) => rowsOf(db, table));
   const before = kept();
 
   migrate();
@@ -253,7 +258,7 @@ test("check-in arrives in a hotel with guests who have paid, waiting requests an
     INSERT INTO approvals (id, number, kind, command, input, subject, department, folio_id, amount_kobo, detail, reason, asked_at, asked_by)
       VALUES ('q', 'AP-1', 'Refund', 'finance.askRefund', '{}', 'fa', 'Front Desk', 'fa', 1, '', '', 7, 'test');`);
   const tables = db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT IN ('number_gaps', 'schema_migrations')").pluck().all() as string[];
-  const kept = () => tables.map((table) => db.prepare(`SELECT * FROM "${table}"`).all() as object[]);
+  const kept = () => tables.map((table) => rowsOf(db, table));
   const before = kept();
 
   migrate();
@@ -295,12 +300,12 @@ test("the days of the hotel arrive, and a day that was open before can be closed
     INSERT INTO payment_allocations (id, payment_id, folio_id, amount_kobo, created_at, created_by)
       VALUES ('a', 'p', 'fb', 2150000, 7, 'test'), ('b', 'p', 'fb', -2150000, 8, 'test'), ('c', 'p', 'fa', 2150000, 8, 'test');`);
   const tables = db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT IN ('number_gaps', 'schema_migrations')").pluck().all() as string[];
-  const kept = () => tables.map((table) => db.prepare(`SELECT * FROM "${table}"`).all() as object[]);
+  const kept = () => tables.map((table) => rowsOf(db, table));
   const before = kept();
 
   migrate();
   const dated = (row: object, table: string) => (table === "payment_allocations" ? { ...row, business_date: TODAY } : row);
-  kept().forEach((rows, i) => assert.deepEqual(rows, before[i]!.map((row) => dated(row, tables[i]!)), `${tables[i]}: what was there is unchanged`));
+  kept().forEach((rows, i) => assert.deepEqual(rows, before[i]!.map((row, j) => ({ ...rows[j], ...dated(row, tables[i]!) })), `${tables[i]}: what was there is unchanged`));
   assert.deepEqual(db.pragma("foreign_key_check"), []);
 
   vi.useFakeTimers({ toFake: ["Date"], now: timeOn(next, "01:00") });
@@ -314,5 +319,54 @@ test("the days of the hotel arrive, and a day that was open before can be closed
     { part: "charges", account: "vat", kobo: -75_000 }, { part: "payments", account: "cash", kobo: 2_150_000 },
     { part: "payments", account: "guestLedger", kobo: -2_150_000 },
   ]);
+  db.close();
+});
+
+test("finance arrives in a hotel with closed days, a discount, a refund and an invoice that is partly paid", () => {
+  const { db, migrate } = openOlder("0012");
+  addRooms(db, { Standard: ["101"] });
+  addBookings(db, ["A", "B"]);
+  db.exec(`
+    UPDATE hotel SET business_date = '${TODAY}', set_up_at = 5;
+    UPDATE counters SET last = 1 WHERE name IN ('receipt', 'invoice', 'refund', 'account');
+    INSERT INTO number_series (letters, begun_at, last_receipt, last_invoice, reason) VALUES ('K7QX', 5, 'RCT-00009', NULL, 'Went back');
+    INSERT INTO accounts (id, number, name, name_key, contact, address, tin, credit_limit_kobo, created_at, created_by, updated_at) VALUES ('Z', 'CL-001', 'Zuma', 'zuma', 'Desk', '', '', 100000000, 0, 'test', 0);
+    INSERT INTO folios (id, number, booking_id, account_id, created_at) VALUES ('fa', 'FO-A', 'A', NULL, 7), ('fz', 'FO-A-2', 'A', 'Z', 8);
+    INSERT INTO documents VALUES ('r', 'receipt', 1, 'RCT-00001', 'fz', 50000, '{"to":{"name":"Zuma"}}', '${TODAY}', 7, 'test'), ('i', 'invoice', 1, 'INV-00001', 'fz', 96750, '{"to":{"name":"Zuma"}}', '${TODAY}', 7, 'test');
+    INSERT INTO payments VALUES ('p', 50000, 'cash', '', '${TODAY}', 7, 'test', 'r');
+    INSERT INTO approvals (id, number, kind, command, input, subject, department, folio_id, amount_kobo, detail, reason, asked_at, asked_by, status, decided_at)
+      VALUES ('q', 'APR-001', 'refund', 'finance.askRefund', '{}', 'fz', 'finance', 'fz', 20000, '', '', 7, 'test', 'replaced', 8);
+    INSERT INTO refunds (id, number, approval_id, folio_id, amount_kobo, method, created_at) VALUES ('b', 'RF-001', 'q', 'fz', 20000, 'cash', 8);
+    INSERT INTO payment_allocations (id, payment_id, folio_id, amount_kobo, business_date, created_at, created_by, refund_id)
+      VALUES ('a', 'p', 'fz', 50000, '${TODAY}', 7, 'test', NULL), ('c', 'p', 'fz', -20000, '${TODAY}', 8, 'test', 'b');
+    INSERT INTO folio_entries (id, folio_id, booking_id, kind, category, description, quantity, of_entry_id, amount_kobo, business_date, created_at, created_by) VALUES
+      ('w', 'fz', 'A', 'charge', 'Bar', 'Wine', 1, NULL, 100000, '${TODAY}', 7, 'test'), ('v', 'fz', 'A', 'vat', 'Bar', 'Wine', 1, 'w', 7500, '${TODAY}', 7, 'test'),
+      ('d', 'fz', 'A', 'discount', '', 'Off', 1, NULL, -10000, '${TODAY}', 7, 'test'), ('dv', 'fz', 'A', 'vat', '', 'Off', 1, 'd', -750, '${TODAY}', 7, 'test');
+    INSERT INTO reductions VALUES ('d', 10750, 'Loyal', NULL);
+    INSERT INTO invoice_entries VALUES ('w', 'i'), ('d', 'i');
+    BEGIN;
+    INSERT INTO journal_lines VALUES ('${TODAY}', 'payments', 'cash', 50000, 0), ('${TODAY}', 'payments', 'companies', 0, 50000);
+    INSERT INTO business_days VALUES ('${TODAY}', 9, 'test', 0, 1, 1, 66750);
+    COMMIT;
+    UPDATE hotel SET business_date = '${addNights(TODAY, 1)}';`);
+  const tables = db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name <> 'schema_migrations'").pluck().all() as string[];
+  const kept = () => tables.map((table) => rowsOf(db, table));
+  const before = kept();
+
+  migrate();
+  kept().forEach((rows, i) => {
+    assert.equal(rows.length, before[i]!.length, tables[i]);
+    for (const old of before[i]!) assert.ok(rows.some((row) => isDeepStrictEqual({ ...row, ...old }, row)), `${tables[i]}: what was there is unchanged`);
+  });
+  assert.deepEqual(db.pragma("foreign_key_check"), []);
+  const { run, read } = atDesk(db, "test");
+  const [invoice] = read("finance.invoices", {}).items;
+  assert.deepEqual([invoice.dueOn, invoice.settledKobo, invoice.dueKobo], [TODAY, 30_000, 66_750], "an old invoice says no day, so it was due at once");
+  assert.equal(read("finance.accounts", {}).items[0].termsDays, 30);
+  const { creditNoteNumber } = run("finance.creditInvoice", { invoiceId: "i", lineIds: ["w", "d"], totalKobo: 96_750, reason: "Wrong name" });
+  assert.equal(creditNoteNumber, "CN-K7QX-00001");
+  for (const sql of ["DELETE FROM payments", "UPDATE documents SET n = 2", "DELETE FROM folio_entries", "DELETE FROM invoice_entries"]) assert.throws(() => db.prepare(sql).run(), /only added to/, sql);
+  assert.throws(() => db.prepare("INSERT INTO payments SELECT 'x', 1, 'cash', '', business_date, 0, created_by, receipt_id, NULL FROM payments").run(), /that day is closed/);
+  assert.throws(() => db.prepare("INSERT INTO documents SELECT 'x', kind, 2, 'INV-X', folio_id, NULL, NULL, 1, '{}', business_date, 0, created_by FROM documents WHERE id = 'i'").run(), /that day is closed/);
   db.close();
 });

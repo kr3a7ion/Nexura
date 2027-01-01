@@ -29,9 +29,9 @@ export const TOPICS: Readonly<Record<string, Audience>> = {
   guests: BOOKING_SCREENS,
   // Requests and answers. The event has no names or amounts, and each person reads only what is for them.
   approvals: "everyone",
-  // Bills, payments, receipts and invoices, and the companies that pay later.
+  // Bills, payments, receipts, invoices and credit notes, and the companies that pay later.
   bills: [...new Set([...BOOKING_SCREENS, ...BILL_SCREENS])],
-  // Closed days.
+  // Closed days, the codes of the accounts, and what was exported.
   days: DAY_SCREENS,
 };
 

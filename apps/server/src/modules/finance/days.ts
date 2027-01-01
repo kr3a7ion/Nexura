@@ -49,11 +49,12 @@ function revenueOf({ kind, category }: { kind: string; category: string }): Acco
   if (kind === "vat") return "vat";
   if (kind === "room") return "rooms";
   if (kind === "discount") return "discounts";
+  if (kind === "write-off") return "writeOffs";
   if (kind.endsWith("fee")) return "cancellations";
   return REVENUE[category] ?? "other";
 }
 
-const WHERE_MONEY_IS: Record<string, Account> = { cash: "cash", card: "card", transfer: "bank" };
+const WHERE_MONEY_IS: Record<string, Account> = { cash: "cash", card: "card", transfer: "bank", "tax withheld": "withholdingTax" };
 const OWED_BY = "CASE WHEN f.account_id IS NULL THEN 'guestLedger' ELSE 'companies' END";
 
 /**
@@ -67,7 +68,7 @@ export function journalOf(db: Db, day: string): JournalLine[] {
     const key = `${part} ${account}`;
     sums.set(key, (sums.get(key) ?? 0) + kobo);
   }
-  const rows = (sql: string) => db.prepare(sql).all({ day }) as { account: Account; kind: string; category: string; method: string; isRefund: 0 | 1; kobo: Kobo }[];
+  const rows = (sql: string) => db.prepare(sql).all({ day }) as { account: Account; kind: string; category: string; method: string; isRefund: 0 | 1; isTakenBack: 0 | 1; kobo: Kobo }[];
 
   for (const row of rows(`
     SELECT ${OWED_BY} AS account, e.kind, e.category, sum(e.amount_kobo) AS kobo
@@ -78,11 +79,12 @@ export function journalOf(db: Db, day: string): JournalLine[] {
   for (const { method, kobo } of rows("SELECT method, sum(amount_kobo) AS kobo FROM payments WHERE business_date = @day GROUP BY method")) {
     add("payments", WHERE_MONEY_IS[method]!, kobo);
   }
-  for (const { account, isRefund, kobo } of rows(`
-    SELECT ${OWED_BY} AS account, a.refund_id IS NOT NULL AS isRefund, sum(a.amount_kobo) AS kobo
-    FROM payment_allocations a JOIN folios f ON f.id = a.folio_id WHERE a.business_date = @day GROUP BY 1, 2`)) {
+  for (const { account, isRefund, isTakenBack, kobo } of rows(`
+    SELECT ${OWED_BY} AS account, a.refund_id IS NOT NULL AS isRefund, a.taken_back_id IS NOT NULL AS isTakenBack, sum(a.amount_kobo) AS kobo
+    FROM payment_allocations a JOIN folios f ON f.id = a.folio_id WHERE a.business_date = @day GROUP BY 1, 2, 3`)) {
     add(isRefund ? "refunds" : "payments", account, -kobo);
     if (isRefund) add("refunds", "refundsToPay", kobo);
+    if (isTakenBack) add("payments", "withholdingTax", kobo);
   }
   for (const { method, kobo } of rows("SELECT paid_method AS method, sum(amount_kobo) AS kobo FROM refunds WHERE business_date = @day GROUP BY paid_method")) {
     add("refunds", "refundsToPay", kobo);

@@ -9,6 +9,7 @@ import { mustNotBeBelowZero } from "./corrections.ts";
 import { addEntry } from "./entries.ts";
 import { foliosOf, payerOf, type Folio } from "./folios.ts";
 import { movePayments } from "./payments.ts";
+import { isHighTax } from "./withheld.ts";
 
 /**
  * Moves lines of one booking, all or none. `told` is what the screen said they come to. When they leave the guest's own
@@ -22,6 +23,7 @@ export function moveLines(
   const lines = lineIds.map((id) => {
     const line = all.get(id);
     if (!line) throw refuse("NO_SUCH_LINE", `A line you chose is no longer on bill ${from.number}. Look at the bill again.`);
+    if (line.kind === "write-off") throw refuse("NO_SUCH_LINE", "A write-off stays on its bill.");
     if (line.bookingId !== bookingId) throw refuse("NOT_THEIR_BILL", `${line.description} is not for this guest.`);
     if (line.invoiceNumber !== null) throw refuse("ON_AN_INVOICE", `${line.description} is on invoice ${line.invoiceNumber}. It needs a credit note first.`);
     return line;
@@ -42,6 +44,10 @@ export function moveLines(
   }
   // Otherwise a discount could stay behind when what it was given for has gone.
   for (const folio of [from, to]) mustNotBeBelowZero(context, folio);
+  // Otherwise the same charges could be settled with tax again and again, a part on each bill.
+  if (lines.some(({ charge }) => charge === "posted") && isHighTax(db, from.id, 0)) {
+    throw refuse("TAX_TOO_HIGH", `The tax withheld on bill ${from.number} would be more than 10% of what stays on it. Take that tax back first.`);
+  }
   const overpaidKobo = Math.max(0, subKobo(0, billMoney(db, { folioId: from.id }).dueKobo));
   const paidKobo = movePayments(context, foliosOf(db, bookingId)[0], from, to, payerOf(from) === "guest" ? Math.min(overpaidKobo, totalKobo) : totalKobo);
   // Between two orders of one company its debt stays the same.

@@ -22,9 +22,9 @@ async function openTwoDesks() {
   const programs = DESKS.map((name) => startDesk("runCommands.ts", path.join(dataDir, "hotel.db"), name));
   await Promise.all(programs.map(({ answer }) => answer()));
   /** Whoever is asked first has a small lead, so they take turns. */
-  async function both(n: number, name: string, inputOf: (desk: Desk) => object): Promise<any[]> {
+  async function both(n: number, name: string | ((desk: Desk) => string), inputOf: (desk: Desk) => object): Promise<any[]> {
     const answers = Promise.all(programs.map(({ answer }) => answer()));
-    for (const i of n % 2 ? [0, 1] : [1, 0]) programs[i]!.tell(JSON.stringify({ name, input: inputOf(DESKS[i]!) }));
+    for (const i of n % 2 ? [0, 1] : [1, 0]) programs[i]!.tell(JSON.stringify({ name: typeof name === "string" ? name : name(DESKS[i]!), input: inputOf(DESKS[i]!) }));
     return (await answers).map((line) => JSON.parse(line));
   }
   return { db, both };
@@ -50,6 +50,45 @@ test("receipts and invoices from two programs have no number twice and none miss
     assert.deepEqual(given[kind].toSorted(), expected);
     assert.deepEqual(db.prepare("SELECT number FROM documents WHERE kind = ? ORDER BY n").pluck().all(kind), expected);
   }
+  db.close();
+});
+
+test("invoices and credit notes from two programs at once have no number twice and none missing, and a line is credited once", async () => {
+  const { db, both } = await openTwoDesks();
+  const given = { invoice: [] as string[], "credit note": [] as string[] };
+  const keep = (answers: any[]) => {
+    given.invoice.push(...answers.flatMap(({ invoiceNumber }) => invoiceNumber ?? []));
+    given["credit note"].push(...answers.flatMap(({ creditNoteNumber }) => creditNoteNumber ?? []));
+  };
+  const last = (folioId: string) => {
+    const [invoiceId, lineId] = db.prepare("SELECT d.id, i.entry_id FROM documents d JOIN invoice_entries i ON i.invoice_id = d.id WHERE d.folio_id = ? AND d.kind = 'invoice' ORDER BY d.n DESC LIMIT 1").raw().get(folioId) as string[];
+    return { invoiceId, lineIds: [lineId], totalKobo: 1075, reason: "Wrong name" };
+  };
+  const post = (n: number) => both(n, "finance.postCharge", (folioId) => ({ folioId, category: "Bar", description: "Beer", unitKobo: 1000, totalKobo: 1075 }));
+  const winners = new Set<number>();
+  for (let n = 0; n < ROUNDS / 2; n++) {
+    const issuer = DESKS[n % 2]!;
+    const other = DESKS[1 - (n % 2)]!;
+    await post(n);
+    keep(await both(n, "finance.issueInvoice", (folioId) => ({ folioId, totalKobo: 1075 })));
+    await both(n, "finance.postCharge", () => ({ folioId: issuer, category: "Bar", description: "Beer", unitKobo: 1000, totalKobo: 1075 }));
+    const mixed = await both(n, (desk) => (desk === issuer ? "finance.issueInvoice" : "finance.creditInvoice"), (desk) => (desk === issuer ? { folioId: issuer, totalKobo: 2150 } : last(other)));
+    assert.deepEqual(mixed.map(({ refused }) => refused), [undefined, undefined], `round ${n}`);
+    keep(mixed);
+    await both(n, "finance.issueInvoice", () => ({ folioId: other, totalKobo: 1075 })).then(keep);
+    const contested = last(other);
+    const answers = await both(n, "finance.creditInvoice", () => contested);
+    assert.deepEqual(answers.map(({ refused }) => refused ?? "done").sort(), ["NO_SUCH_LINE", "done"], `round ${n}`);
+    winners.add(answers.findIndex(({ refused }) => !refused));
+    keep(answers);
+    keep(await both(n, "finance.issueInvoice", () => ({ folioId: other, totalKobo: 1075 })));
+  }
+  for (const [kind, prefix, count] of [["invoice", "INV", ROUNDS / 2 * 5], ["credit note", "CN", ROUNDS]] as const) {
+    const expected = Array.from({ length: count }, (_, i) => `${prefix}-${String(i + 1).padStart(5, "0")}`);
+    assert.deepEqual(given[kind].toSorted(), expected);
+    assert.deepEqual(db.prepare("SELECT number FROM documents WHERE kind = ? ORDER BY n").pluck().all(kind), expected);
+  }
+  assert.deepEqual([...winners].sort(), [0, 1], "each of them won sometimes");
   db.close();
 });
 

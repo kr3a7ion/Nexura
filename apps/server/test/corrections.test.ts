@@ -160,7 +160,7 @@ test("a lower rate does not lower a fee that is due already, and a higher one ke
   const { folioId: theirs } = await desk.do("finance.billCompany", await toCompany(early.bookingId));
   assert.equal(await desk.refused("reservations.changeRate", await rate(early.bookingId, 3_500_001)), "OVER_CREDIT_LIMIT");
   const approvalId = await ask("reservations.changeRate", await rate(early.bookingId, 3_000_000));
-  await finance.do("finance.changeAccount", { accountId, version: 1, name: "Zuma Ltd", contact: "Desk", creditLimitKobo: 1 });
+  await finance.do("finance.changeAccount", { accountId, version: 1, name: "Zuma Ltd", contact: "Desk", termsDays: 30, creditLimitKobo: 1 });
   assert.equal((await approve(approvalId)).status, "approved", "a lower price adds no debt");
   assert.equal((await moneyOf(theirs))[0], VAT(3_000_000));
 });
@@ -203,7 +203,7 @@ test("a refund takes only what was paid above the bill, goes back the way it was
   assert.throws(() => db.prepare("UPDATE refunds SET paid_reference = 'x'").run(), /paid once/);
   assert.throws(() => db.prepare("DELETE FROM refunds").run(), /only added to/);
   const [cashPayment] = db.prepare("SELECT payment_id FROM payment_allocations WHERE refund_id = ?").pluck().all(inCash.id) as string[];
-  const add = (amount: number, refundId: string | null) => db.prepare("INSERT INTO payment_allocations SELECT 'x', id, ?, ?, 0, created_by, ?, business_date FROM payments WHERE id = ?").run(folioId, amount, refundId, cashPayment);
+  const add = (amount: number, refundId: string | null) => db.prepare("INSERT INTO payment_allocations SELECT 'x', id, ?, ?, 0, created_by, ?, business_date, NULL FROM payments WHERE id = ?").run(folioId, amount, refundId, cashPayment);
   assert.throws(() => add(1, null), /given out once/, "money given back can't pay a bill again");
   assert.throws(() => add(-10_000_000, inCash.id), /given out once/);
   await pay(folioId, 5);
@@ -296,7 +296,10 @@ test("a group or a company gets back only its own money, and a guest only theirs
   const mixed = await stay({ arrival: night(10), deposit: cash(1_000_000) });
   const { folioId: company } = await desk.do("finance.billCompany", await toCompany(mixed.bookingId));
   assert.equal((await moneyOf(company))[1], 1_000_000);
+  // A company never pays ahead, so there is only something to give back when its bill gets lower.
+  await charge(company, 930_233);
   await pay(company, NIGHT);
+  await approve(await ask("finance.voidCharge", await voidOf(company)));
   assert.equal((await moneyOf(company))[2], -1_000_000);
   await approve(await refund(company, 1_000_000, finance));
   assert.deepEqual(await refused(company, 1), ["TOO_MUCH", { mostKobo: 0 }]);
@@ -380,11 +383,12 @@ test("when a company's bill gets lower the guest's own money returns, and a disc
   await charge(theirs, 1_000_000);
   await discount(theirs, 400_000);
   const { items: [account] } = (await finance.read("finance/accounts")).body;
-  await finance.do("finance.changeAccount", { accountId, version: account.version, name: "Zuma Ltd", contact: "Desk", creditLimitKobo: account.owedKobo });
+  await finance.do("finance.changeAccount", { accountId, version: account.version, name: "Zuma Ltd", contact: "Desk", termsDays: 30, creditLimitKobo: account.owedKobo });
   assert.equal(await desk.refused("finance.voidCharge", await voidOf(theirs, ({ kind }) => kind === "discount")), "OVER_CREDIT_LIMIT");
 
   // Only Finance hands a company's money back, also while the guest is in house.
-  await pay(theirs, (await moneyOf(theirs))[2]! + 7_000);
+  await pay(theirs, (await moneyOf(theirs))[2]!);
+  await discount(theirs, 7_000);
   await approve(await refund(theirs, 7_000, finance));
   setInHouse(other.bookingId);
   const { desk: front } = await hire("FD");

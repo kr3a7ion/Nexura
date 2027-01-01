@@ -20,6 +20,8 @@
     "./finance/corrections": "./finance/corrections.ts",
     "./finance/days": "./finance/days.ts",
     "./finance/documents": "./finance/documents.ts",
+    "./finance/invoices": "./finance/invoices.ts",
+    "./finance/journal": "./finance/journal.ts",
     "./finance/payments": "./finance/payments.ts",
     "./frontOffice/reads": "./frontOffice/reads.ts",
     "./frontOffice/stays": "./frontOffice/stays.ts",

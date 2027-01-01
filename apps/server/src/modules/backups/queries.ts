@@ -41,7 +41,7 @@ const backups = answer(contract, (_query, { db, now }) => {
     lastGoodAt,
     items: db.prepare("SELECT b.id, b.at, b.bytes, b.failure, s.name AS by FROM backups b LEFT JOIN staff s ON s.id = b.asked_by ORDER BY b.id DESC LIMIT 100").all() as Item[],
     restored: restore && { at: restore.at, to: restore.to, by: restore.by },
-    numberSeries: db.prepare("SELECT letters, begun_at AS begunAt, last_receipt AS lastReceipt, last_invoice AS lastInvoice, reason FROM number_series ORDER BY n DESC").all() as Answer["numberSeries"],
+    numberSeries: db.prepare("SELECT letters, begun_at AS begunAt, last_receipt AS lastReceipt, last_invoice AS lastInvoice, last_credit_note AS lastCreditNote, reason FROM number_series ORDER BY n DESC").all() as Answer["numberSeries"],
   };
 });
 

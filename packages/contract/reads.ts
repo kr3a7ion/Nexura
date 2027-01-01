@@ -1,8 +1,10 @@
 import { approvers, forBill, waiting } from "./approvals/approvals.ts";
-import { accounts } from "./finance/accounts.ts";
+import { accountNames, accounts, statement } from "./finance/accounts.ts";
 import { bill, document, documents } from "./finance/bills.ts";
 import { closedDays, openDay } from "./finance/days.ts";
 import { refundsToPay } from "./finance/corrections.ts";
+import { invoices } from "./finance/invoices.ts";
+import { journal, journalExports, ledgerAccounts } from "./finance/journal.ts";
 import { earlyQuote, extendQuote, rooms as roomStates, roomsFor, today } from "./frontOffice/reads.ts";
 import { guest, guests } from "./guests/guests.ts";
 import { backups } from "./it/backups.ts";
@@ -29,5 +31,5 @@ export const reads: readonly Read[] = [
   roomTypes, rooms, ratePlans, rateCalendar, quote, availability, closures, taxes,
   bookings, booking, search, toAssign, endQuote, rateQuote, groups, group, groupQuote, holds, waitlist, guests, guest,
   today, roomStates, roomsFor, extendQuote, earlyQuote, keys, desks, desk, tablet,
-  bill, documents, document, accounts, refundsToPay, openDay, closedDays, waiting, forBill, approvers,
+  bill, documents, document, accounts, accountNames, statement, invoices, refundsToPay, openDay, closedDays, journal, ledgerAccounts, journalExports, waiting, forBill, approvers,
 ];

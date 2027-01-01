@@ -90,6 +90,7 @@ const NumberSeries = z.object({
   /** The last ones known of the series before. Later ones may be on paper. Null when there was none. */
   lastReceipt: z.string().nullable(),
   lastInvoice: z.string().nullable(),
+  lastCreditNote: z.string().nullable(),
   reason: z.string(),
 });
 

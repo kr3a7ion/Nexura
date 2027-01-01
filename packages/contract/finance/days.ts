@@ -6,7 +6,7 @@ import { NOTHING, PAGE, pageOf, read } from "../read.ts";
 
 export const DAY_SCREENS = ["night-audit", "daily-summary", "accounting-export", "rp-daily", "rp-revenue"];
 
-/** The accounts of the journal. Part 12 gives each the code it has in the hotel's own books. */
+/** The accounts of the journal. `finance.ledgerAccounts` has the code of each in the hotel's own books. */
 export const LEDGER_ACCOUNTS = [
   "cash", "card", "bank",
   /** What guests and groups owe. */
@@ -15,13 +15,17 @@ export const LEDGER_ACCOUNTS = [
   "companies",
   /** Paid for stays that have not begun. The hotel owes it until then. */
   "advanceDeposits",
+  /** Withheld by companies. The hotel takes it off its own income tax. */
+  "withholdingTax",
   /** Approved, and not handed over yet. */
   "refundsToPay",
   "vat", "rooms", "restaurant", "bar", "laundry", "other", "cancellations", "discounts",
+  /** Owed, and given up. */
+  "writeOffs",
 ] as const;
 export const JOURNAL_PARTS = ["charges", "payments", "refunds", "deposits"] as const;
 
-const JournalLine = z.object({
+export const JournalLine = z.object({
   /** Each part balances by itself. */
   part: z.enum(JOURNAL_PARTS),
   account: z.enum(LEDGER_ACCOUNTS),

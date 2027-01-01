@@ -85,7 +85,7 @@ test("an entry, a payment and a receipt are never changed or deleted, whatever t
     const column = Object.keys(before[0] as object).at(-1);
     assert.throws(() => db.prepare(`UPDATE ${table} SET ${column} = ${column}`).run(), /only added to/, table);
     assert.throws(() => db.prepare(`DELETE FROM ${table}`).run(), /only added to/, table);
-    assert.throws(() => db.prepare(`INSERT OR REPLACE INTO ${table} SELECT * FROM ${table}`).run(), /only added to|skipped|given out once/, table);
+    assert.throws(() => db.prepare(`INSERT OR REPLACE INTO ${table} SELECT * FROM ${table}`).run(), /only added to|skipped|given out once|only the lines/, table);
     assert.deepEqual(db.prepare(`SELECT * FROM ${table}`).all(), before);
   }
 
@@ -97,14 +97,14 @@ test("an entry, a payment and a receipt are never changed or deleted, whatever t
   assert.throws(() => copy("'y', folio_id, booking_id, kind, '', '', night, 1, id, -amount_kobo"), /UNIQUE|same amount/, "answered once");
 
   const [payment] = db.prepare("SELECT id FROM payments").pluck().all() as [string];
-  const give = (amount: number, to = folioId) => db.prepare("INSERT INTO payment_allocations SELECT 'g' || random(), id, ?, ?, 0, created_by, NULL, business_date FROM payments WHERE id = ?").run(to, amount, payment);
+  const give = (amount: number, to = folioId) => db.prepare("INSERT INTO payment_allocations SELECT 'g' || random(), id, ?, ?, 0, created_by, NULL, business_date, NULL FROM payments WHERE id = ?").run(to, amount, payment);
   assert.throws(() => give(1), /given out once/);
   assert.throws(() => give(-100_001), /given out once/, "a bill can't give away more than it got");
   assert.throws(() => db.prepare("INSERT INTO payments (id, amount_kobo, method, reference, business_date, created_at, created_by) SELECT 'z', 1, 'cash', '', business_date, 0, created_by FROM payments").run(), /needs a receipt/);
-  const document = (n: number) => db.prepare("INSERT INTO documents SELECT 'd', kind, ?, 'RCT-X', folio_id, 1, '{}', '', 0, created_by FROM documents WHERE kind = 'receipt' AND n = 1").run(n);
+  const document = (n: number) => db.prepare("INSERT INTO documents SELECT 'd', kind, ?, 'RCT-X', folio_id, NULL, NULL, 1, '{}', business_date, 0, created_by FROM documents WHERE kind = 'receipt' AND n = 1").run(n);
   for (const n of [1, 2, 4]) assert.throws(() => document(n), /skipped or used twice/, `number ${n}`);
   document(3);
-  assert.throws(() => db.prepare("INSERT INTO documents SELECT 'i', 'invoice', ?, 'INV-X', folio_id, 1, '{}', '', 0, created_by FROM documents WHERE kind = 'invoice'").run(3), /skipped or used twice/);
+  assert.throws(() => db.prepare("INSERT INTO documents SELECT 'i', 'invoice', ?, 'INV-X', folio_id, NULL, NULL, 1, '{}', business_date, 0, created_by FROM documents WHERE kind = 'invoice'").run(3), /skipped or used twice/);
 });
 
 test("a receipt says how the bill stood, and never changes later", async () => {
@@ -164,7 +164,7 @@ test("an invoice has what was charged and not invoiced before, once, and stays a
   const { lines, invoices } = await billOf(folioId);
   assert.deepEqual([lines.map((line) => line.invoiceNumber), invoices.map((each) => each.number)],
     [["INV-00001", "INV-00001", "INV-00001", "INV-00002", null], ["INV-00001", "INV-00002"]]);
-  assert.throws(() => server.db.prepare("INSERT INTO invoice_entries SELECT entry_id, invoice_id FROM invoice_entries LIMIT 1").run(), /UNIQUE/);
+  assert.throws(() => server.db.prepare("INSERT INTO invoice_entries SELECT * FROM invoice_entries LIMIT 1").run(), /only the lines/);
 
   const list = async (query: string) => (await desk.read(`finance/documents?${query}`)).body;
   const page = await list("kind=invoice&limit=1");

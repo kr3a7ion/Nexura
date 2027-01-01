@@ -2,11 +2,11 @@ import { z } from "zod";
 import { command } from "../command.ts";
 import { Id } from "../property/fields.ts";
 import { PAGE, pageOf, read } from "../read.ts";
-import { Document, DOCUMENT_KINDS } from "./documents.ts";
-import { PAYMENT_METHODS, PaymentIn } from "./payments.ts";
+import { Document, DOCUMENT_KINDS, InvoiceNow } from "./documents.ts";
+import { PAYMENT_METHODS, PaymentIn, SETTLED_BY } from "./payments.ts";
 
 /** The screens where a bill is shown. */
-export const BILL_SCREENS = ["folio", "check-in", "check-out", "group-bookings", "finance-folio", "city-ledger", "invoices"];
+export const BILL_SCREENS = ["folio", "check-in", "check-out", "group-bookings", "finance-folio", "city-ledger", "invoices", "credit-notes"];
 
 export const CHARGE_CATEGORIES = ["Room", "Restaurant", "Bar", "Laundry", "Minibar", "Telephone", "Transport", "Hall", "Extras", "Other"] as const;
 export const PAYERS = ["guest", "group", "company"] as const;
@@ -52,7 +52,7 @@ export const postLateCharge = command({
 
 /**
  * Money onto a guest's, group's or company's bill. One receipt covers all of `payments`, such as part cash and part card.
- * On a bill whose booking or group has ended, only what is still owed.
+ * On a company's bill, and on one whose booking or group has ended, only what is still owed.
  */
 export const takePayment = command({
   name: "finance.takePayment",
@@ -82,6 +82,7 @@ const MOVED = {
   paidKobo: z.int(),
 };
 const MOVING_REFUSALS = {
+  /** What stays would be too little for the tax withheld on that bill. Take the tax back first. */ TAX_TOO_HIGH: 409,
   ...BILL_REFUSALS,
   ...COMPANY_REFUSALS,
   ...NOT_BELOW_ZERO,
@@ -135,7 +136,7 @@ export const issueInvoice = command({
 const BillLine = z.object({
   /** For moveCharges. A grouped line on a screen sends the ids of all its lines. */
   id: z.string(),
-  kind: z.enum(["room", "extra", "charge", "cancellation fee", "no-show fee", "discount"]),
+  kind: z.enum(["room", "extra", "charge", "cancellation fee", "no-show fee", "discount", "write-off"]),
   category: z.string(),
   description: z.string(),
   /** Whose stay it is for. Null for a group's own charge. */
@@ -154,7 +155,7 @@ const BillLine = z.object({
   /** The bill it went to. */
   movedTo: z.string().nullable(),
   invoiceNumber: z.string().nullable(),
-  /** Why it takes something off the bill: of a discount, and of the line that voids another. */
+  /** Why it takes something off the bill: of a discount or a write-off, and of the line that voids another. */
   reason: z.string().nullable(),
   /** Null while planned. */
   at: z.int().nullable(),
@@ -182,7 +183,7 @@ export const bill = read({
         id: z.string(),
         /** The part that is on this bill. */
         amountKobo: z.int(),
-        method: z.enum(PAYMENT_METHODS), reference: z.string(), by: z.string(), at: z.int(),
+        method: z.enum(SETTLED_BY), reference: z.string(), by: z.string(), at: z.int(),
         /** Null for money taken before the server made receipts. */
         receiptId: z.string().nullable(), receiptNumber: z.string().nullable(),
         /** The guest paid it on their own bill, and it came along when lines were moved. */
@@ -194,24 +195,26 @@ export const bill = read({
         /** Null until it is handed over. */
         paidAt: z.int().nullable(), paidBy: z.string().nullable(), reference: z.string(),
       })),
-      invoices: z.array(z.object({ id: z.string(), number: z.string(), totalKobo: z.int(), at: z.int() })),
+      invoices: z.array(InvoiceNow),
       /** What issueInvoice would come to now. */
       toInvoiceKobo: z.int(),
     }).nullable(),
   }),
 });
 
-/** Receipts or invoices, the newest first. */
+/** Receipts, invoices or credit notes, the newest first. */
 export const documents = read({
   name: "finance.documents",
   screens: BILL_SCREENS,
   query: PAGE.extend({ kind: z.enum(DOCUMENT_KINDS) }),
   result: pageOf(z.object({
-    id: z.string(), number: z.string(), at: z.int(), to: z.string(), folioId: z.string(), folioNumber: z.string(), totalKobo: z.int(),
+    id: z.string(), number: z.string(), at: z.int(), to: z.string(),
+    /** Null on a receipt for a company's account. */
+    folioId: z.string().nullable(), folioNumber: z.string().nullable(), totalKobo: z.int(),
   })),
 });
 
-/** A receipt or an invoice as it was handed over, to print a copy. */
+/** A receipt, an invoice or a credit note as it was handed over, to print a copy. */
 export const document = read({
   name: "finance.document",
   screens: BILL_SCREENS,

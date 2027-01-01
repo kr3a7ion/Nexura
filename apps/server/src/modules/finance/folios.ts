@@ -34,7 +34,7 @@ export const foliosOf = (db: Db, bookingId: string) =>
 
 export const groupFolioOf = (db: Db, groupId: string) => db.prepare(`${FOLIO} WHERE group_id = ?`).get(groupId) as Folio;
 
-export const payerOf = ({ accountId, groupId }: Folio): (typeof PAYERS)[number] => (accountId ? "company" : groupId ? "group" : "guest");
+export const payerOf = ({ accountId, groupId }: Pick<Folio, "accountId" | "groupId">): (typeof PAYERS)[number] => (accountId ? "company" : groupId ? "group" : "guest");
 
 /** The guest, the group or the company. */
 export const payerNameOf = (db: Db, folioId: string) => db.prepare(`
