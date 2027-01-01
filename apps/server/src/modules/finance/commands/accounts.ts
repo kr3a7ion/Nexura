@@ -16,7 +16,7 @@ const openAccount = handle(contract.openAccount, (input, context) => {
   const { db, now, person } = context;
   mustBeAllowed(context, input.name, null);
   const id = crypto.randomUUIDv7();
-  const number = `CL-${String(nextNumber(db, "account")).padStart(3, "0")}`;
+  const number = `CL-${nextNumber(db, "account").text}`;
   db.prepare(`
     INSERT INTO accounts (id, number, name, name_key, contact, address, tin, credit_limit_kobo, created_at, created_by, updated_at)
     VALUES (@id, @number, @name, @key, @contact, @address, @tin, @creditLimitKobo, @now, @by, @now)`)

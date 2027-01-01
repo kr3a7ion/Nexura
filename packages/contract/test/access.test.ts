@@ -9,6 +9,8 @@ import { test } from "vitest";
 const WIDER = {
   "setup.start": "public", // the first screen, before anyone signs in
   "setup.createOwner": "public", // works once, on an empty server
+  "setup.backupsIn": "server computer", // an empty server, before there is anyone to sign in
+  "setup.restore": "server computer",
   "people.signIn": "public",
   "people.useResetCode": "public",
   "signature.pairTablet": "public", // the code is the proof, and the tablet can then only show and return cards

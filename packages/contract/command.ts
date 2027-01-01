@@ -13,8 +13,9 @@ export type Audience = readonly string[] | "everyone";
  * - "self": anyone signed in, also with a temporary password. For a person's own sign-in.
  * - "public": no sign-in is needed. Only for signing in, first-run setup and pairing a tablet.
  * - "tablet": a tablet that is paired with a desk. No person, whatever their role.
+ * - "server computer": no sign-in is needed, but only a browser on the server computer itself may. Only for a restore.
  */
-export type Callers = Audience | "self" | "public" | "tablet";
+export type Callers = Audience | "self" | "public" | "tablet" | "server computer";
 
 /** Codes a command may refuse with, and the HTTP status of each. */
 export type Refusals = Readonly<Record<string, 400 | 401 | 403 | 404 | 409 | 422 | 429>>;
@@ -41,6 +42,8 @@ export const COMMON_REFUSALS = {
   INVALID_INPUT: 400,
   NOT_SIGNED_IN: 401,
   NOT_ALLOWED: 403,
+  /** This is done at the server computer itself. */
+  ONLY_AT_SERVER: 403,
   /** For a tablet: nobody paired it, or somebody ended that. Show the page for the code. */
   NOT_PAIRED: 401,
   /** Signed in with a temporary password: choose your own first. */

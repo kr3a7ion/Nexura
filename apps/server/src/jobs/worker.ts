@@ -22,7 +22,7 @@ export interface JobHandler {
    * finished, if the power went just then, so doing it twice must do no harm.
    */
   run(data: unknown, context: JobContext): Promise<void>;
-  /** For a job that repeats: how long after each success. */
+  /** For a job that repeats: how long after each success. One queued besides it runs once. */
   everyMs?: number;
 }
 
@@ -45,6 +45,7 @@ export interface Worker {
 export function startWorker(options: { db: Db; log: Logger; jobs: JobHandlers; save: SaveWork; now: () => number }): Worker {
   const { db, log, jobs, save, now } = options;
   const nextDue = db.prepare("SELECT id, data, failures FROM jobs WHERE kind = ? AND run_at <= ? ORDER BY run_at, id LIMIT 1");
+  const another = db.prepare("SELECT 1 FROM jobs WHERE kind = ? AND id <> ?");
   const running = new Map<string, Promise<void>>();
   let stopping = false;
 
@@ -72,8 +73,8 @@ export function startWorker(options: { db: Db; log: Logger; jobs: JobHandlers; s
         const wait = Math.min(LONGEST_WAIT_MS, FIRST_WAIT_MS * 2 ** (failures - 1));
         db.prepare("UPDATE jobs SET failures = ?, run_at = ? WHERE id = ?").run(failures, now() + wait, job.id);
         log.warn({ err: failure.err, job: kind, failures }, "a job failed and will run again");
-      } else if (everyMs) {
-        db.prepare("UPDATE jobs SET failures = 0, run_at = ? WHERE id = ?").run(now() + everyMs, job.id);
+      } else if (everyMs && !another.get(kind, job.id)) {
+        db.prepare("UPDATE jobs SET failures = 0, data = '{}', run_at = ? WHERE id = ?").run(now() + everyMs, job.id);
       } else {
         db.prepare("DELETE FROM jobs WHERE id = ?").run(job.id);
       }

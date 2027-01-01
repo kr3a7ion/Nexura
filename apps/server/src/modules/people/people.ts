@@ -35,6 +35,9 @@ export const toPerson = ({ blockedScreens, mustChange, ...row }: PersonRow): Per
   mustChange: mustChange === null ? null : mustChange === 1,
 });
 
+/** False on a new server: it holds no hotel yet. */
+export const hasPeople = (db: Db): boolean => db.prepare("SELECT 1 FROM staff").get() !== undefined;
+
 export function findPerson(db: Db, id: string): Person | undefined {
   const row = db.prepare(`SELECT ${PERSON_COLUMNS} FROM staff p LEFT JOIN users u ON u.person_id = p.id WHERE p.id = ?`).get(id);
   return row ? toPerson(row as PersonRow) : undefined;

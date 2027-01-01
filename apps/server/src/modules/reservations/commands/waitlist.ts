@@ -22,7 +22,7 @@ const addToWaitlist = handle(contract.addToWaitlist, (input, plain) => {
   const { roomTypeId, arrival, nights, isVip, ...entry } = input;
   mustBeOnSale(context, roomTypeId, arrival, addNights(arrival, nights - 1));
   const id = crypto.randomUUIDv7();
-  const number = `WL-${String(nextNumber(db, "waitlist")).padStart(3, "0")}`;
+  const number = `WL-${nextNumber(db, "waitlist").text}`;
   db.prepare(`
     INSERT INTO waitlist (id, number, name, phone, email, is_vip, room_type_id, arrival, departure, source, notes, position, created_at, created_by, updated_at)
     VALUES (@id, @number, @name, @phone, @email, @isVip, @roomTypeId, @arrival, @departure, @source, @notes,

@@ -56,7 +56,7 @@ export function openRefund(context: Writing, folioId: string, amountKobo: Kobo, 
   for (const [method, ofMethod] of Map.groupBy(parts, (part) => part.method)) {
     const id = crypto.randomUUIDv7();
     const after = {
-      number: `RF-${String(nextNumber(db, "refund")).padStart(3, "0")}`, approvalId, folioId, method,
+      number: `RF-${nextNumber(db, "refund").text}`, approvalId, folioId, method,
       amountKobo: ofMethod.reduce((sum, { partKobo }) => sum + partKobo, 0),
     };
     db.prepare(`

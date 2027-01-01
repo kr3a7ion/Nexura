@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { nextNumber } from "../src/kernel/numbers.ts";
 import { beforeEach, test } from "vitest";
 import { tempDir } from "./tempDir.ts";
 import { countRows, currentEpoch, hotelRow, setName, startTestServer, type TestServer } from "./testServer.ts";
@@ -120,4 +121,18 @@ test("the program killed between saving and marking keeps its epoch", async () =
   const epoch = currentEpoch(server.db);
   await restartAfter(() => fs.writeFileSync(mark(), older));
   assert.equal(currentEpoch(server.db), epoch);
+});
+
+test("a copy that someone put back by hand begins a new series of numbers too, and a new server does not", async () => {
+  assert.equal(nextNumber(server.db, "receipt").text, "00001");
+  const putBack = await copyDatabase();
+  await setName(server, 1, "One");
+  const told = new Set(["00001"]);
+  for (let again = 0; again < 2; again++) {
+    await restartAfter(putBack);
+    const { text } = nextNumber(server.db, "receipt");
+    assert.match(text, /^[A-Z2-9]{4}-00002$/);
+    told.add(text);
+  }
+  assert.equal(told.size, 3);
 });

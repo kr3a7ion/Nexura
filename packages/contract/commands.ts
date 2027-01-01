@@ -7,6 +7,7 @@ import { askRefund, giveDiscount, markRefundPaid, voidCharge } from "./finance/c
 import { addStayNote, checkIn, checkOut, extendStay, leaveEarly, moveRoom, setLateCheckout, walkIn } from "./frontOffice/stays.ts";
 import { addGuest, addGuestNote, mergeGuests, showIdNumber, updateGuest } from "./guests/guests.ts";
 import { setCleaning } from "./housekeeping/cleaning.ts";
+import { backUpNow, confirmRescueCode, makeRescueCode, setBackupFolder } from "./it/backups.ts";
 import { confirmClock } from "./it/clock.ts";
 import { registerDevice, removeDevice } from "./it/devices.ts";
 import {
@@ -33,15 +34,16 @@ import { setHotelName } from "./settings/setHotelName.ts";
 import {
   askToSign, cancelSigning, makePairCode, pairTablet, reportShown, setDeskSigning, showCard, signOnScreen, submitSignature, unpairTablet,
 } from "./signature/signing.ts";
+import { restore } from "./setup/restore.ts";
 import { createOwner, finish, setBusinessDate, setDepartments, setRooms } from "./setup/setup.ts";
 
 /** Every command there is. The server does not start unless it can carry out each one. */
 export const commands: readonly Command[] = [
-  createOwner, setBusinessDate, setRooms, setDepartments, finish,
+  createOwner, restore, setBusinessDate, setRooms, setDepartments, finish,
   signIn, signOut, changePassword, useResetCode, makeResetCode,
   createUser, removeNewUser, resetPassword, unlockUsername, setRole, setLevel, blockScreen, markLeft,
   setRoleDepartment, setRoleScreen,
-  registerDevice, removeDevice, confirmClock,
+  registerDevice, removeDevice, confirmClock, setBackupFolder, backUpNow, makeRescueCode, confirmRescueCode,
   setHotelName, setHotelDetails, setBookingPolicy, setExtras,
   addRoomType, changeRoomType, setRoomTypePrice, removeRoomType, addRooms, removeRoom,
   addRatePlan, changeRatePlan, setRatePlanPrice, removeRatePlan, setNightPrices, setNightRules,

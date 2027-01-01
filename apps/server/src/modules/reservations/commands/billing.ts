@@ -1,5 +1,6 @@
 // Who pays for a stay. Here and not with the bills, because it changes the booking.
 import * as contract from "@hms/contract/finance/bills";
+import { nthOf } from "../../../kernel/numbers.ts";
 import { handle, type Context } from "../../../runner/handler.ts";
 import { findAccount, foliosOf, getFolio, moveLines, mustBeOpen, openFolio, type Folio } from "../../finance/public.ts";
 import { changeBooking, findBooking, type Booking } from "../bookings.ts";
@@ -41,7 +42,7 @@ const billCompany = handle(contract.billCompany, (input, context) => {
   const [own] = folios;
   mustBeOpen(context, own);
   const theirs = folios.find((folio) => folio.accountId === accountId && folio.reference === reference)
-    ?? openFolio(context, { bookingId, accountId, reference, number: `${own.number}-${folios.length + 1}` });
+    ?? openFolio(context, { bookingId, accountId, reference, number: nthOf(context.db, own.number, folios.length + 1) });
   const moved = move(context, booking, own, theirs, input);
   if (moved.paidKobo === moved.totalKobo) throw refuse("NOTHING_TO_MOVE", "The guest has paid for all of this already. There is nothing left for the company to pay.");
   return { folioId: theirs.id, number: theirs.number, ...moved };

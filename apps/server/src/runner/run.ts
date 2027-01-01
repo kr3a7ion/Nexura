@@ -8,7 +8,7 @@ import { businessDate } from "../kernel/businessDate.ts";
 import type { Clock } from "../kernel/clock.ts";
 import type { Db } from "../kernel/db.ts";
 import { immediateTransaction } from "../kernel/tx.ts";
-import { admit, type Identity, type TabletIdentity } from "./access.ts";
+import { admit, type Asker } from "./access.ts";
 import { addAuditLine } from "./audit.ts";
 import { saveChanges, type Change } from "./changes.ts";
 import type { Epoch } from "./epoch.ts";
@@ -16,10 +16,8 @@ import type { Caller, Context, Handler } from "./handler.ts";
 import { findAnswer, hashRequest, saveAnswer, type Answer } from "./idempotency.ts";
 import { refusal } from "./refusal.ts";
 
-export interface Call {
-  /** Asked again when time has passed, because access may have been taken away. */
-  identify: () => Identity | null;
-  findTablet: () => TabletIdentity | null;
+/** Who sent it is asked again when time has passed, because access may have been taken away. */
+export interface Call extends Asker {
   deviceId: string | null;
   input: unknown;
   key: string;
@@ -46,6 +44,8 @@ export interface RunnerOptions {
   jobs: JobHandlers;
   /** Wakes the live stream and the job worker. */
   afterCommit: () => void;
+  /** Closes this database, and opens the restored one in its place. False when that could not be done, and this one is open again. */
+  openRestored: () => Promise<boolean>;
 }
 
 /** Pairs each declared command with its handler, and fails when one has none. */
@@ -71,7 +71,7 @@ function repeat({ result, hasSecret }: Answer): Outcome {
 
 /** Carries out one command completely, or not at all (section 4.2). */
 export async function runCommand(options: RunnerOptions, handler: Handler, call: Call): Promise<Outcome> {
-  const { db, clock, epoch, jobs, afterCommit } = options;
+  const { db, clock, epoch, jobs, afterCommit, openRestored } = options;
   const { command, prepare, run } = handler;
   const { key, requestId } = call;
 
@@ -115,6 +115,7 @@ export async function runCommand(options: RunnerOptions, handler: Handler, call:
     ({ person, tablet } = admit(call, command.screens));
   }
 
+  let ifNotRestored: AppError | undefined;
   function runOnce(): { result: object; cookies: Cookie[] } {
     if (command.needsToday && !clock.read().isDaySure) {
       throw refusal("CLOCK_IN_DOUBT", "The server was off, and can't tell which day it is. Look at the time on the server computer. If it is wrong, set the computer's clock first. If it is right, confirm it.");
@@ -128,6 +129,7 @@ export async function runCommand(options: RunnerOptions, handler: Handler, call:
         if (!Object.hasOwn(jobs, kind)) throw new Error(`Nothing handles jobs of the kind ${kind}.`);
         addJob(db, kind, data, from.at);
       },
+      openRestored(ifNot: AppError) { ifNotRestored = ifNot; },
       actAs(personId: string) { from.personId = personId; },
       setCookie(name: string, value: Secret | null, keepMs?: number) { cookies.push({ name, value, keepMs }); },
     });
@@ -136,7 +138,8 @@ export async function runCommand(options: RunnerOptions, handler: Handler, call:
     if (result instanceof Promise) throw new Error(`${command.name} must not wait: a job does slow work.`);
     saveChanges(db, from, changes);
     const hasSecret = cookies.some(({ value }) => value) || JSON.stringify(result) !== JSON.stringify(reveal(result));
-    saveAnswer(db, key, requestHash, { result, hasSecret }, from.at);
+    // If it then fails, a repeat must not hear that the hotel was restored.
+    if (!ifNotRestored) saveAnswer(db, key, requestHash, { result, hasSecret }, from.at);
     return { result, cookies };
   }
 
@@ -146,6 +149,7 @@ export async function runCommand(options: RunnerOptions, handler: Handler, call:
   });
   if ("again" in outcome) return repeat(outcome.again);
   epoch.mark();
-  afterCommit();
+  if (!ifNotRestored) afterCommit();
+  else if (!(await openRestored())) throw ifNotRestored;
   return { answer: reveal(outcome.result), cookies: outcome.cookies };
 }

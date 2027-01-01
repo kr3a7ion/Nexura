@@ -35,8 +35,8 @@ const PREFIX = { receipt: "RCT", invoice: "INV" } satisfies Record<(typeof DOCUM
 export function issue({ db, now, person, changed }: Writing, folio: Folio, totalKobo: number, body: Body): { id: string; number: string } {
   const { kind } = body;
   const id = crypto.randomUUIDv7();
-  const n = nextNumber(db, kind);
-  const number = `${PREFIX[kind]}-${String(n).padStart(5, "0")}`;
+  const { n, text } = nextNumber(db, kind);
+  const number = `${PREFIX[kind]}-${text}`;
   const { name, details } = readHotel(db);
   const { checkInTime: _, checkOutTime: __, quietHours: ___, ...printed } = details;
   const day = businessDate(db)!;

@@ -14,11 +14,14 @@ interface Migration {
   checksum: string;
 }
 
+/** The ones this program comes with. */
+export const MIGRATIONS = path.join(import.meta.dirname, "..", "migrations");
+
 export interface MigrationOptions {
   migrationsDir: string;
   /** Where a copy of the database goes before it is changed. */
   backupDir: string;
-  log: Logger;
+  log?: Logger;
 }
 
 export interface MigrationOutcome {
@@ -89,6 +92,9 @@ export function loadMigrations(dir: string): Migration[] {
   }
   return migrations;
 }
+
+/** The newest database this program knows. */
+export const programVersion = (): number => loadMigrations(MIGRATIONS).at(-1)?.version ?? 0;
 
 function tableExists(db: Db, condition: string): boolean {
   return db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND ${condition}`).get() !== undefined;
@@ -182,7 +188,7 @@ export function runMigrations(db: Db, { migrationsDir, backupDir, log }: Migrati
       } catch (err) {
         throw new MigrationFailedError(migration, err, snapshot);
       }
-      log.info({ version: migration.version, migration: migration.name }, "migration applied");
+      log?.info({ version: migration.version, migration: migration.name }, "migration applied");
     }
   } finally {
     db.pragma("foreign_keys = ON");

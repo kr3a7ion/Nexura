@@ -25,6 +25,7 @@
     "./frontOffice/stays": "./frontOffice/stays.ts",
     "./guests/guests": "./guests/guests.ts",
     "./housekeeping/cleaning": "./housekeeping/cleaning.ts",
+    "./it/backups": "./it/backups.ts",
     "./it/clock": "./it/clock.ts",
     "./it/devices": "./it/devices.ts",
     "./people/departments": "./people/departments.ts",
@@ -46,6 +47,7 @@
     "./settings/hotel": "./settings/hotel.ts",
     "./settings/setHotelName": "./settings/setHotelName.ts",
     "./signature/signing": "./signature/signing.ts",
+    "./setup/restore": "./setup/restore.ts",
     "./setup/setup": "./setup/setup.ts"
   },
   "dependencies": {

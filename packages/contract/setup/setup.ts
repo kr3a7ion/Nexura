@@ -18,6 +18,8 @@ export const start = read({
     hasOwner: z.boolean(),
     /** False while a manager still has to finish setup. */
     isSetUp: z.boolean(),
+    /** When the hotel was last brought back from a backup, and the time it went back to: "Restored to 14:45". */
+    restored: z.object({ at: z.int(), to: z.int() }).nullable(),
     /** For the epoch header, until the live stream gives it. */
     epoch: z.string(),
   }),

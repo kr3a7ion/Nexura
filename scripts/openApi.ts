@@ -28,13 +28,14 @@ const FAULTS = { PAYLOAD_TOO_LARGE: 413, INTERNAL_ERROR: 500 };
 function whoMay(callers: Callers): string {
   if (callers === "public") return "Needs no sign-in.";
   if (callers === "tablet") return "For a tablet that is paired with a desk.";
+  if (callers === "server computer") return "Needs no sign-in, but only works in a browser on the server computer itself.";
   if (callers === "self") return "For anyone signed in, also with a temporary password.";
   if (callers === "everyone") return "For everyone signed in.";
   return `For whoever can open: ${callers.join(", ")}.`;
 }
 
 /** Refusals the server gives to a GET request, before it looks at who asks. */
-const { HTTPS_REQUIRED, INVALID_INPUT } = COMMON_REFUSALS;
+const { HTTPS_REQUIRED, WRONG_ORIGIN, INVALID_INPUT } = COMMON_REFUSALS;
 
 /** The answers with an error, listed under their status. */
 function errorsOf(refusals: Record<string, number>) {
@@ -45,8 +46,9 @@ function errorsOf(refusals: Record<string, number>) {
 
 function readPath({ name, screens, query, result }: Read) {
   const { properties = {} } = schemaOf(query);
-  const { NOT_SIGNED_IN, MUST_CHANGE_PASSWORD, NOT_ALLOWED, NOT_PAIRED } = COMMON_REFUSALS;
+  const { NOT_SIGNED_IN, MUST_CHANGE_PASSWORD, NOT_ALLOWED, NOT_PAIRED, ONLY_AT_SERVER } = COMMON_REFUSALS;
   const access: Record<string, number> = screens === "public" ? {}
+    : screens === "server computer" ? { ONLY_AT_SERVER, NOT_ALLOWED }
     : screens === "tablet" ? { NOT_PAIRED }
     : { NOT_SIGNED_IN, ...(screens !== "self" && { MUST_CHANGE_PASSWORD, NOT_ALLOWED }) };
   return {
@@ -56,14 +58,14 @@ function readPath({ name, screens, query, result }: Read) {
       parameters: Object.entries(properties).map(([field, schema]) => ({ name: field, in: "query", required: false, schema })),
       responses: {
         200: { description: "What was asked for.", ...json(result) },
-        ...errorsOf({ HTTPS_REQUIRED, INVALID_INPUT, INTERNAL_ERROR: 500, ...access }),
+        ...errorsOf({ HTTPS_REQUIRED, WRONG_ORIGIN, INVALID_INPUT, INTERNAL_ERROR: 500, ...access }),
       },
     },
   };
 }
 
-/** Only what needs to know the day is refused for a clock in doubt. */
-const { CLOCK_IN_DOUBT, NOT_PAIRED, ...ANY_COMMAND } = COMMON_REFUSALS;
+/** These are only for the commands they belong to. */
+const { CLOCK_IN_DOUBT, NOT_PAIRED, ONLY_AT_SERVER, ...ANY_COMMAND } = COMMON_REFUSALS;
 
 function commandPath({ name, screens, needsToday, input, result, refusals }: Command) {
   return {
@@ -77,7 +79,7 @@ function commandPath({ name, screens, needsToday, input, result, refusals }: Com
       requestBody: { required: true, ...json(input) },
       responses: {
         200: { description: "Done and saved.", ...json(result) },
-        ...errorsOf({ ...ANY_COMMAND, ...(needsToday && { CLOCK_IN_DOUBT }), ...(screens === "tablet" && { NOT_PAIRED }), ...FAULTS, ...refusals }),
+        ...errorsOf({ ...ANY_COMMAND, ...(needsToday && { CLOCK_IN_DOUBT }), ...(screens === "tablet" && { NOT_PAIRED }), ...(screens === "server computer" && { ONLY_AT_SERVER }), ...FAULTS, ...refusals }),
       },
     },
   };

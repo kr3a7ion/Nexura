@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import http from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import { Secret } from "@hms/contract/secret";
@@ -46,16 +47,34 @@ test("no other website is told it may read the answers, and nothing is kept in a
   assert.equal(res.headers.get("x-content-type-options"), "nosniff");
 });
 
+test("a page of another website can't make this server read anything, also under a name of its own", async () => {
+  const { server } = await openHotel();
+  const { port } = new URL(server.url);
+  const ask = async (headers: Record<string, string>) => {
+    const req = http.get(`${server.url}/v1/setup/start`, { headers });
+    const [res] = await once(req, "response") as [http.IncomingMessage];
+    res.resume();
+    return res.statusCode;
+  };
+  assert.equal(await ask({ "sec-fetch-site": "cross-site" }), 403);
+  assert.equal(await ask({ "sec-fetch-site": "same-site" }), 403);
+  assert.equal(await ask({ "sec-fetch-site": "same-origin", host: `evil.example:${port}` }), 403);
+  assert.equal(await ask({ "sec-fetch-site": "same-origin", host: `localhost:${port}` }), 200);
+  assert.equal(await ask({}), 200);
+});
+
 const lan = Object.values(os.networkInterfaces()).flat().find((each) => each?.family === "IPv4" && !each.internal)?.address;
 
 test.skipIf(!lan)("over plain HTTP nobody signs in from another computer, whatever a proxy header says", async () => {
-  const app = express().use(guard(new Set()));
+  const origins = new Set<string>();
+  const app = express().use(guard(origins));
   app.get("/", (_req, res) => { res.json("in"); });
   app.use(errorHandler(pino({ level: "silent" })));
   const listening = app.listen(0, "0.0.0.0");
   await once(listening, "listening");
   onTestFinished(() => { listening.close(); });
   const { port } = listening.address() as AddressInfo;
+  origins.add(`http://127.0.0.1:${port}`);
   assert.equal((await fetch(`http://127.0.0.1:${port}/`)).status, 200);
   for (const headers of [{}, { "x-forwarded-proto": "https", "x-forwarded-for": "127.0.0.1" }]) {
     const res = await fetch(`http://${lan}:${port}/`, { headers });

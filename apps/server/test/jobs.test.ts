@@ -39,6 +39,32 @@ test("a job runs once, with its data", async () => {
   db.close();
 });
 
+test("a repeating job that is also asked for runs for that once, and then repeats as before", async () => {
+  const seen: unknown[] = [];
+  const copy = { everyMs: MINUTE, run: async (data: unknown) => { seen.push(data); } };
+  const worker = work({ copy });
+  await worker.wake();
+  now += 1000;
+  addJob(db, "copy", { askedBy: "p" }, now);
+  await worker.wake();
+  await worker.wake();
+  assert.deepEqual(seen, [{}, { askedBy: "p" }]);
+  assert.equal(countRows(db, "jobs"), 1);
+  now += MINUTE;
+  await worker.wake();
+  assert.deepEqual(seen.slice(2), [{}]);
+  // Asked for while the repeating one is due too: the one that is left forgets who asked.
+  addJob(db, "copy", { askedBy: "p" }, now);
+  db.prepare("UPDATE jobs SET run_at = ?").run(now);
+  await worker.wake();
+  now += MINUTE;
+  await worker.wake();
+  assert.deepEqual(seen.at(-1), {});
+  assert.equal(countRows(db, "jobs"), 1);
+  await worker.stop();
+  db.close();
+});
+
 test("a job that fails is tried again, slower each time, and also after a restart", async () => {
   let tries = 0;
   const lock = { run: async () => { if (++tries < 4) throw new Error("no internet"); } };

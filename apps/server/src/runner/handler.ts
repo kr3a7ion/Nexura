@@ -34,6 +34,8 @@ export interface Context<R extends Refusals = Refusals> extends Caller<R> {
   changed(change: Change): void;
   /** Queues work that may be slow or need the network. It runs after the commit. */
   addJob(kind: string, data: object): void;
+  /** After the commit, the server closes this database and works with the restored one. `ifNot` is the answer when that fails. */
+  openRestored(ifNot: AppError): void;
   /** Puts a person's name on what a public command did. */
   actAs(personId: string): void;
   /** Gives the browser a cookie that no script can read, or with null takes it away. */

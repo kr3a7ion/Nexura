@@ -1,4 +1,5 @@
 import type { IncomingMessage } from "node:http";
+import type { Socket } from "node:net";
 import type { Audience, Callers } from "@hms/contract/command";
 import type { DepartmentId, Level, Role } from "@hms/contract/people/departments";
 import { refusal } from "./refusal.ts";
@@ -40,6 +41,16 @@ export function mayOpen(identity: Identity, audience: Audience | undefined): boo
   return audience === "everyone" || (audience?.some((screen) => identity.screens.has(screen)) ?? false);
 }
 
+/** Nothing on the network can have such an address. A program that passes requests on would, so none may stand before this server. */
+export const isThisComputer = ({ remoteAddress = "" }: Pick<Socket, "remoteAddress">) => /^(::ffff:)?127\.|^::1$/.test(remoteAddress);
+
+/** Ways to find out who asks. */
+export interface Asker {
+  identify: () => Identity | null;
+  findTablet: () => TabletIdentity | null;
+  isAtServer: () => boolean;
+}
+
 /** Who was let in. */
 export interface Sender {
   person: Identity | null;
@@ -47,8 +58,12 @@ export interface Sender {
 }
 
 /** Refuses whoever may not do this. The answer has nobody in it only for what needs no sign-in. */
-export function admit({ identify, findTablet }: { identify: () => Identity | null; findTablet: () => TabletIdentity | null }, callers: Callers): Sender {
+export function admit({ identify, findTablet, isAtServer }: Asker, callers: Callers): Sender {
   if (callers === "public") return { person: null, tablet: null };
+  if (callers === "server computer") {
+    if (!isAtServer()) throw refusal("ONLY_AT_SERVER", "Do this at the server computer itself.");
+    return { person: null, tablet: null };
+  }
   if (callers === "tablet") {
     const tablet = findTablet();
     if (!tablet) throw refusal("NOT_PAIRED", "This tablet is not paired with a desk.");
@@ -62,4 +77,8 @@ export function admit({ identify, findTablet }: { identify: () => Identity | nul
   return { person, tablet: null };
 }
 
-export const asker = (access: Access, request: IncomingMessage) => ({ identify: () => access.identify(request), findTablet: () => access.tabletOf(request) });
+export const asker = (access: Access, request: IncomingMessage): Asker => ({
+  identify: () => access.identify(request),
+  findTablet: () => access.tabletOf(request),
+  isAtServer: () => isThisComputer(request.socket),
+});
