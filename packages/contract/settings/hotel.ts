@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { command } from "../command.ts";
 import { BankAccountNumber, Email, Phone, TaxNumber } from "../contact.ts";
+import { Price } from "../property/fields.ts";
 import { NOTHING, read } from "../read.ts";
 
 export const ClockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Enter the time as HH:MM.");
@@ -45,6 +46,12 @@ const Extra = z.strictObject({
 });
 export type Extra = z.output<typeof Extra>;
 
+/** What the hotel washes, before VAT. Each piece has one price. */
+export const Laundry = z.strictObject({
+  prices: z.array(z.strictObject({ item: z.string().trim().min(1, "Name the piece.").max(80), priceKobo: Price })).max(100).default([]),
+});
+export type Laundry = z.output<typeof Laundry>;
+
 /** The version the form was opened with. */
 const version = z.int().positive();
 const saved = z.object({ version: z.int() });
@@ -74,6 +81,15 @@ export const setExtras = command({
   refusals: { NOT_YOURS: 403, CHANGED: 409, LISTED_TWICE: 422 },
 });
 
+/** Replaces the whole list. What was asked for already keeps its price. */
+export const setLaundryPrices = command({
+  name: "settings.setLaundryPrices",
+  screens: ["hk-setup"],
+  input: z.strictObject({ version, laundry: Laundry }),
+  result: saved,
+  refusals: { NOT_YOURS: 403, CHANGED: 409, LISTED_TWICE: 422 },
+});
+
 export const hotel = read({
   name: "settings.hotel",
   screens: "everyone",
@@ -84,6 +100,7 @@ export const hotel = read({
     details: HotelDetails,
     bookingPolicy: BookingPolicy,
     extras: z.array(Extra),
+    laundry: Laundry,
     /** The day the books are on. Null until setup gives it. */
     businessDate: z.string().nullable(),
     /** The day that arrivals and new nights start from (section 4.4). */

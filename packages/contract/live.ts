@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Audience } from "./command.ts";
 import { BILL_SCREENS } from "./finance/bills.ts";
 import { DAY_SCREENS } from "./finance/days.ts";
+import { REQUEST_SCREENS, WAKE_UP_SCREENS } from "./guestRequests/requests.ts";
 import { ALERT_SCREENS } from "./housekeeping/doNotDisturb.ts";
 import { BACKUP_SCREENS } from "./it/backups.ts";
 import { BOOKING_SCREENS } from "./reservations/fields.ts";
@@ -20,6 +21,10 @@ export const TOPICS: Readonly<Record<string, Audience>> = {
   rooms: "everyone",
   // Who has Do not disturb on, checks that are due, and going in. Managers hear again when nobody answers. No names and no bookings.
   doNotDisturb: [...ALERT_SCREENS, "in-house-guests", "hk-board", "hk-tasks"],
+  // What guests asked for, and a wake-up call at its time and when it is missed. No names.
+  guestRequests: [...new Set([...REQUEST_SCREENS, ...WAKE_UP_SCREENS])],
+  // What was found, where it went, and that a witness is asked for. No names.
+  foundItems: "everyone",
   keys: KEY_SCREENS,
   // Cards that wait for a signature, and the tablets of the desks. The id is the desk's. No names.
   signing: ["check-in", "walk-in", "device-management"],

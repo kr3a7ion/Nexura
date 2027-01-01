@@ -1,5 +1,7 @@
 import * as cleaning from "@hms/contract/housekeeping/cleaning";
+import * as lostFound from "@hms/contract/housekeeping/lostFound";
 import * as contract from "@hms/contract/housekeeping/doNotDisturb";
+import type { z } from "zod";
 import { checkOutDay } from "../../kernel/businessDate.ts";
 import type { Db } from "../../kernel/db.ts";
 import { answer } from "../../runner/reader.ts";
@@ -8,6 +10,7 @@ import { arrivalsToday, isClosedToday } from "./arrivals.ts";
 import { findCleaning, isOwnWork } from "./cleaning.ts";
 import { allUndisturbed, checkDueAt } from "./doNotDisturb.ts";
 import { needsReview, pageOfEntries, stateOf, usableUntil } from "./entries.ts";
+import { LAST_STEP, LAST_VALUE, openAsks } from "./foundItems.ts";
 import { allStaff, cleansRooms } from "./staff.ts";
 
 const HELP_SHOWN_MS = 24 * 60 * 60_000;
@@ -114,4 +117,51 @@ const alerts = answer(contract.alerts, (_query, { db, now }) => {
   return { items: [...inside as { kind: "danger"; roomId: string; since: number }[], ...help as { kind: "needs help"; roomId: string; since: number }[], ...due].map((each) => ({ ...each, roomNumber: numberOf(db, each.roomId) })) };
 });
 
-export const housekeepingReaders = [rooms, inspections, staff, doNotDisturb, doNotDisturbLog, entries, alerts];
+interface StepRow { kind: (typeof lostFound.FOUND_ITEM_STATES)[number]; at: number; by: string; witness: string | null; storage: string | null; name: string | null; phone: string | null; idType: string | null; idLastFour: string | null; address: string | null; reason: string | null }
+type Found = z.output<typeof lostFound.foundItems.result>["items"][number];
+
+const foundItems = answer(lostFound.foundItems, ({ limit, after, state }, { db, now, person }) => {
+  const isForCleaner = cleansRooms(person);
+  const rows = db.prepare(`
+    SELECT i.id, i.number, i.description, i.category, v.is_valuable AS isValuable, r.number AS roomNumber, i.area, g.name AS guestName, i.booking_id AS bookingId,
+           f.name AS foundBy, i.found_at AS foundAt, w.name AS loggedBy, i.logged_at AS loggedAt, l.kind AS state
+    FROM found_items i JOIN (${LAST_STEP}) l ON l.item_id = i.id JOIN (${LAST_VALUE}) v ON v.item_id = i.id JOIN staff f ON f.id = i.found_by JOIN staff w ON w.id = i.logged_by
+      LEFT JOIN rooms r ON r.id = i.room_id LEFT JOIN bookings b ON b.id = i.booking_id LEFT JOIN guests g ON g.id = b.guest_id
+    WHERE (@after = '' OR i.id < @after) AND (@state IS NULL OR l.kind = @state) AND (@loggedBy IS NULL OR i.logged_by = @loggedBy) ORDER BY i.id DESC LIMIT @count`)
+    .all({ after, state: state ?? null, loggedBy: isForCleaner ? person.personId : null, count: limit + 1 }) as (Omit<Found, "isValuable" | "steps" | "storage" | "waiting"> & { isValuable: 0 | 1 })[];
+  const stepsOf = db.prepare(`
+    SELECT p.kind, p.done_at AS at, s.name AS "by", w.name AS witness, p.storage, p.to_name AS name, p.to_phone AS phone, p.id_type AS idType, p.id_last_four AS idLastFour, p.address, p.reason
+    FROM found_item_steps p JOIN staff s ON s.id = p.done_by LEFT JOIN staff w ON w.id = p.witness WHERE p.item_id = ? ORDER BY p.rowid`);
+  const asks = new Map(openAsks(db, now).map((ask) => [ask.itemId, ask]));
+  const page = rows.slice(0, limit);
+  return {
+    items: page.map((item) => {
+      const ask = asks.get(item.id);
+      const waiting = ask ? { kind: ask.step.kind, by: nameOf(db, ask.askedBy)!, witness: nameOf(db, ask.witness)!, at: ask.askedAt } : null;
+      const steps = (stepsOf.all(item.id) as StepRow[]).map(({ kind, at, by, witness, storage, name, phone, idType, idLastFour, address, reason }) => (
+        { kind, at, by, witness, storage, reason: isForCleaner ? null : reason, to: isForCleaner || name === null ? null : { name, phone: phone!, idType, idLastFour, address } }));
+      const own = isForCleaner ? { guestName: null, bookingId: null } : {};
+      return { ...item, ...own, isValuable: item.isValuable === 1, waiting, steps, storage: steps.findLast(({ storage }) => storage !== null)!.storage! };
+    }),
+    next: rows.length > limit ? page.at(-1)!.id : null,
+  };
+});
+
+const keptForGuest = answer(lostFound.keptForGuest, ({ guestId }, { db }) => ({
+  items: (db.prepare(`
+    SELECT i.id, i.number, i.description, v.is_valuable AS isValuable, l.storage, i.found_at AS foundAt
+    FROM found_items i JOIN bookings b ON b.id = i.booking_id JOIN (${LAST_STEP}) l ON l.item_id = i.id JOIN (${LAST_VALUE}) v ON v.item_id = i.id WHERE b.guest_id = ? AND l.kind = 'kept' ORDER BY i.rowid`)
+    .all(guestId) as { id: string; number: string; description: string; isValuable: 0 | 1; storage: string; foundAt: number }[]).map((item) => ({ ...item, isValuable: item.isValuable === 1 })),
+}));
+
+const toWitness = answer(lostFound.toWitness, (_query, { db, now, person }) => {
+  const itemOf = db.prepare("SELECT number AS itemNumber, description FROM found_items WHERE id = ?");
+  return {
+    items: openAsks(db, now).filter(({ witness }) => witness === person.personId).map(({ id, itemId, step, askedBy, askedAt }) => ({
+      ...(itemOf.get(itemId) as { itemNumber: string; description: string }), askId: id, kind: step.kind, askedBy: nameOf(db, askedBy)!, askedAt,
+      name: step.name ?? null, address: step.address ?? null, storage: step.storage ?? null, reason: step.reason ?? null,
+    })),
+  };
+});
+
+export const housekeepingReaders = [foundItems, keptForGuest, toWitness, rooms, inspections, staff, doNotDisturb, doNotDisturbLog, entries, alerts];

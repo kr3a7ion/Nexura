@@ -65,6 +65,10 @@ export function issueKeys(context: Writing, bookingId: string, roomId: string, v
   }
 }
 
+/** Whose stay last got a key to this room by then. Every check-in and every move gives one, also two on the same day. */
+export const lastGuestIn = (db: Db, roomId: string, at: number) =>
+  db.prepare("SELECT booking_id FROM door_keys WHERE room_id = ? AND made_at <= ? ORDER BY made_at DESC, rowid DESC LIMIT 1").pluck().get(roomId, at) as string | undefined;
+
 /** Lets the keys of a stay work until another time. */
 export function keepKeysUntil(context: Writing, bookingId: string, validUntil: number): void {
   for (const key of keysInUse(context.db, bookingId)) {

@@ -3,7 +3,7 @@ import { test } from "vitest";
 import { taxRateOn, vatOn } from "../src/kernel/tax.ts";
 import { inRatio } from "../src/modules/property/prices.ts";
 import { openWithRooms } from "./propertyHotel.ts";
-import { newDatabase } from "./smallHotel.ts";
+import { newDatabase } from "./newDatabase.ts";
 import { tempDir } from "./tempDir.ts";
 
 const NAIRA = 100;

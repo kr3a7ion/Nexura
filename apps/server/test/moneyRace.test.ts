@@ -4,7 +4,8 @@ import path from "node:path";
 import { test } from "vitest";
 import { billMoney } from "../src/modules/finance/public.ts";
 import { atDesk } from "./desk.ts";
-import { addBookings, addRooms, newDatabase, TODAY } from "./smallHotel.ts";
+import { newDatabase } from "./newDatabase.ts";
+import { addBookings, addRooms, TODAY } from "./smallHotel.ts";
 import { tempDir } from "./tempDir.ts";
 import { startDesk } from "./twoDesks.ts";
 

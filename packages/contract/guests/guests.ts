@@ -21,7 +21,7 @@ export const GuestContact = z.strictObject({
 }).refine(({ phone, email }) => phone !== "" || email !== "", { path: ["phone"], message: "Enter a phone number or an email." });
 export type GuestContact = z.output<typeof GuestContact>;
 
-const ID_TYPES = ["International Passport", "NIN", "National ID", "Driver's Licence", "Voter's Card"] as const;
+export const ID_TYPES = ["International Passport", "NIN", "National ID", "Driver's Licence", "Voter's Card"] as const;
 /** These do not run out. */
 const NO_EXPIRY: readonly string[] = ["NIN", "Voter's Card"];
 

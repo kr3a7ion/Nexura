@@ -179,7 +179,7 @@ test("leaving early takes off the unused nights and adds the fee, which the shor
   assert.throws(() => run("frontOffice.leaveEarly", { bookingId, version: see(bookingId).version, reason: "Again", totalKobo: 0 }), { code: "NOT_EARLY" });
   assert.deepEqual([see(bookingId).status, see(bookingId).departure, see(bookingId).totalKobo], ["in house", night(1), NIGHT + fee]);
   assert.deepEqual(freeOf(standard, 1, 3), [12, 12, 12]);
-  assert.deepEqual(checkOut(bookingId), { owedBackKobo: NIGHT * 3 - fee });
+  assert.deepEqual(checkOut(bookingId), { owedBackKobo: NIGHT * 3 - fee, openLaundry: [] });
   assert.equal(own(bookingId).lines.filter(({ description }: any) => description === "Fee for leaving early").length, 1);
   assert.equal(server.db.prepare("SELECT count(*) FROM room_nights WHERE occupies = 1 AND night >= ?").pluck().get(night(1)), 0);
 });
@@ -245,6 +245,6 @@ test("a discount at check-out also counts the last night, which no close of the 
   const discount = { folioId: own(bookingId).id, amountKobo: 300_000, reason: "Loyal guest" };
   assert.equal(run("finance.giveDiscount", discount).approvalId, null);
   assert.deepEqual(own(bookingId).lines.map(({ kind, charge }: any) => [kind, charge]), [["room", "posted"], ["discount", "posted"]]);
-  assert.deepEqual(checkOut(bookingId), { owedBackKobo: 300_000 });
+  assert.deepEqual(checkOut(bookingId), { owedBackKobo: 300_000, openLaundry: [] });
   assert.equal(see(bookingId).totalKobo, NIGHT - 300_000);
 });

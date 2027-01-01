@@ -7,7 +7,8 @@ import { openDatabase } from "../src/kernel/db.ts";
 import { openHotelKey } from "../src/kernel/hotelKey.ts";
 import { addNights } from "../src/kernel/nights.ts";
 import { openForStays } from "./stayHotel.ts";
-import { addBookings, newDatabase, TODAY } from "./smallHotel.ts";
+import { newDatabase } from "./newDatabase.ts";
+import { addBookings, TODAY } from "./smallHotel.ts";
 import { tempDir } from "./tempDir.ts";
 import { startDesk } from "./twoDesks.ts";
 

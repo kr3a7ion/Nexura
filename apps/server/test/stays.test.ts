@@ -14,13 +14,13 @@ test("a guest who leaves at 5 a.m. on the due day pays for the night slept and n
   assert.deepEqual([see(bookingId).status, roomNow("101").state], ["in house", "occupied"]);
   at(1, "05:00");
   assert.equal(quoteOf("earlyQuote", bookingId), null);
-  assert.deepEqual(checkOut(bookingId), { owedBackKobo: 0 });
+  assert.deepEqual(checkOut(bookingId), { owedBackKobo: 0, openLaundry: [] });
   const { lines, totalKobo, dueKobo } = own(bookingId);
   assert.deepEqual(lines.map(({ kind, charge, amountKobo }: any) => [kind, charge, amountKobo]), [["room", "posted", 3_500_000]]);
   assert.deepEqual([totalKobo, dueKobo, see(bookingId).status, see(bookingId).checkedOutAt], [NIGHT, 0, "departed", Date.now()]);
   assert.deepEqual([roomNow("101").state, roomNow("101").bookingId], ["dirty", null]);
   at(2, "05:00");
-  assert.deepEqual(checkOut(longer), { owedBackKobo: 0 });
+  assert.deepEqual(checkOut(longer), { owedBackKobo: 0, openLaundry: [] });
   assert.equal(own(longer).totalKobo, NIGHT * 2, "also the last night, which the books are not past yet");
 });
 
@@ -51,7 +51,7 @@ test("a walk-in at 1 a.m. buys the night that is not over, and leaves the same c
   const { bookingId } = run("frontOffice.walkIn", walkingIn());
   assert.deepEqual([see(bookingId).arrival, see(bookingId).departure], [night(0), night(1)]);
   at(1, "10:00");
-  assert.deepEqual(checkOut(bookingId), { owedBackKobo: 0 });
+  assert.deepEqual(checkOut(bookingId), { owedBackKobo: 0, openLaundry: [] });
 });
 
 test("the total told at check-in is the final one when nothing changes, with extras", async () => {
@@ -158,7 +158,7 @@ test("a guest who has not left after the due day keeps the room closed to the ne
   at(1, "15:00");
   assert.throws(() => checkIn(bookingId), { code: "ROOM_OCCUPIED" });
   assert.ok(!read("frontOffice.roomsFor", { bookingId }).items.some(({ number }: any) => number === "101"));
-  assert.deepEqual(checkOut(staying), { owedBackKobo: 0 });
+  assert.deepEqual(checkOut(staying), { owedBackKobo: 0, openLaundry: [] });
 });
 
 test("nobody leaves days late without the nights being paid, or a reason that the audit log keeps", async () => {
@@ -205,7 +205,7 @@ test("nobody leaves while money is owed, until it is paid or a company takes it"
   const { totalKobo } = see(other);
   run("finance.billCompany", await toCompany(other));
   at(1, "10:00");
-  assert.deepEqual(checkOut(other), { owedBackKobo: 0 });
+  assert.deepEqual(checkOut(other), { owedBackKobo: 0, openLaundry: [] });
   assert.equal(see(other).totalKobo, totalKobo);
 });
 
@@ -239,7 +239,7 @@ test("a guest's own money on another bill comes back at check-out, and what is t
   assert.equal(quoteOf("earlyQuote", bookingId).feePaidBy, "Zuma Ltd");
   leaveEarly(bookingId);
   assert.equal(own(bookingId).paidKobo, paid - NIGHT - fee, "the desk sees it before the guest leaves");
-  assert.deepEqual(checkOut(bookingId), { owedBackKobo: paid - NIGHT - fee });
+  assert.deepEqual(checkOut(bookingId), { owedBackKobo: paid - NIGHT - fee, openLaundry: [] });
   const { totalKobo, paidKobo } = billOf(folioId);
   assert.deepEqual([totalKobo, paidKobo, own(bookingId).paidKobo, see(bookingId).totalKobo], [NIGHT + fee, NIGHT + fee, paid - NIGHT - fee, NIGHT + fee]);
 });
@@ -253,6 +253,6 @@ test("a guest's money that a company's bill no longer needs, after a lower room,
   checkIn(bookingId, { room: "101", lowerRoomReason: "The air conditioner broke" });
   assert.deepEqual([billOf(folioId).totalKobo, billOf(folioId).paidKobo, own(bookingId).paidKobo], [NIGHT, paid, 0]);
   at(1, "10:00");
-  assert.deepEqual(checkOut(bookingId), { owedBackKobo: paid - NIGHT });
+  assert.deepEqual(checkOut(bookingId), { owedBackKobo: paid - NIGHT, openLaundry: [] });
   assert.deepEqual([billOf(folioId).dueKobo, own(bookingId).dueKobo], [0, NIGHT - paid]);
 });

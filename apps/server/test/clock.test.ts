@@ -6,7 +6,7 @@ import { calendarDay, hotelDay, timeOn } from "../src/kernel/businessDate.ts";
 import { openClock } from "../src/kernel/clock.ts";
 import { Browser, OWNER } from "./hotel.ts";
 import { openForStays } from "./stayHotel.ts";
-import { newDatabase } from "./smallHotel.ts";
+import { newDatabase } from "./newDatabase.ts";
 import { tempDir } from "./tempDir.ts";
 import { quickParts } from "./testParts.ts";
 import { startTestServer, type TestServer } from "./testServer.ts";
@@ -278,6 +278,37 @@ test("after two weeks off, bookings and payments work, what needs the day waits,
   assert.equal((await front.signIn(clerk.username, clerk.password)).status, 200);
   assert.deepEqual(await clockOf(front), { isSure: true, isDaySure: true, now: answer.pcTime, pcTime: answer.pcTime });
   assert.notEqual(await front.refused("frontOffice.checkIn", checkIn), "CLOCK_IN_DOUBT");
+});
+
+test("a wake-up call from while the server was off is loud at the start, and when nobody knows the time all of them are", async () => {
+  const { pc, restart, front, checkIn, clerk } = await openWithClock();
+  await front.do("frontOffice.checkIn", checkIn);
+  const ask = async (browser: Browser, time: string) => browser.do("guestRequests.addRequest", { bookingId: checkIn.bookingId, kind: "wake-up", time });
+  await ask(front, "18:00");
+  const { requestId } = await ask(front, "05:30");
+  const callsOf = async (browser: Browser) => (await browser.read("guestRequests/wakeUps")).body as { isTimeUnsure: boolean; items: any[] };
+  assert.deepEqual(await callsOf(front), { isTimeUnsure: false, items: [] });
+  pc.set(TWO_YEARS);
+  assert.deepEqual((await callsOf(front)).items, [], "a jump of the clock calls nobody");
+  pc.set(0);
+
+  const later = await restart(5 * HOUR);
+  const stream = await later.owner.listen();
+  await stream.next();
+  await later.runJobs();
+  const heard = (await stream.next())!.data;
+  assert.deepEqual([heard.topic, heard.record], ["guestRequests", "wakeUp"]);
+  const { isTimeUnsure, items } = await callsOf(later.front);
+  assert.deepEqual([isTimeUnsure, items.map(({ isMissed }) => isMissed)], [false, [true]]);
+
+  const lost = await restart(3 * DAY);
+  await lost.front.signIn(clerk.username, clerk.password);
+  const unsure = await callsOf(lost.front);
+  assert.deepEqual([unsure.isTimeUnsure, unsure.items.length], [true, 2], "also the one that is still to come by what the server knew");
+  const { version } = unsure.items.find((each) => each.requestId === requestId);
+  assert.equal(await lost.front.refused("guestRequests.addRequest", { bookingId: checkIn.bookingId, kind: "wake-up", time: "06:00" }), "TIME_UNSURE");
+  await lost.front.do("guestRequests.addRequest", { bookingId: checkIn.bookingId, kind: "towels" });
+  await lost.front.do("guestRequests.finishRequest", { requestId, version });
 });
 
 test("the commands that wait for a sure day", () => {

@@ -1,12 +1,12 @@
 // The only code that puts something on a bill. An entry is never changed: a wrong one is answered by another.
 import crypto from "node:crypto";
 import type { BillLine } from "@hms/contract/finance/bills";
-import { subKobo, type Kobo } from "@hms/contract/money";
+import { addKobo, mulKobo, subKobo, type Kobo } from "@hms/contract/money";
 import { businessDate } from "../../kernel/businessDate.ts";
 import type { Db } from "../../kernel/db.ts";
-import { vatWithin } from "../../kernel/tax.ts";
+import { vatOn, vatWithin } from "../../kernel/tax.ts";
 import { extrasOn, nightsOn, type Agreed } from "./bill.ts";
-import type { Writing } from "./folios.ts";
+import type { Folio, Writing } from "./folios.ts";
 
 type Entry = Pick<BillLine, "kind" | "category" | "description" | "bookingId" | "night" | "quantity" | "amountKobo" | "vatKobo">;
 
@@ -45,6 +45,16 @@ export function addEntry({ db, now, person, changed }: Writing, folioId: string,
   if (entry.vatKobo !== 0) add("vat", entry.vatKobo, id, (earlier) => vatEntryOf(db, earlier));
   return id;
 }
+
+/** What something costs with VAT today. The price of one is before VAT. */
+export function priceOf(db: Db, { quantity, unitKobo }: { quantity: number; unitKobo: Kobo }) {
+  const amountKobo = mulKobo(unitKobo, quantity);
+  const vatKobo = vatOn(db, amountKobo, businessDate(db)!);
+  return { amountKobo, vatKobo, totalKobo: addKobo(amountKobo, vatKobo) };
+}
+
+export const addCharge = (context: Writing, folio: Folio, charge: Pick<Entry, "category" | "description" | "quantity" | "amountKobo" | "vatKobo">): string =>
+  addEntry(context, folio.id, { ...charge, kind: "charge", bookingId: folio.bookingId, night: null });
 
 /** Puts a fee that includes VAT on the bill, as the fee and its tax. */
 export function addFee(context: Writing, folioId: string, bookingId: string, kind: "cancellation fee" | "no-show fee", withVatKobo: Kobo): void {

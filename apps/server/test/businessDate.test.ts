@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { checkOutDay, workingDay } from "../src/kernel/businessDate.ts";
 import { sayNights } from "../src/kernel/nights.ts";
-import { newDatabase } from "./smallHotel.ts";
+import { newDatabase } from "./newDatabase.ts";
 import { tempDir } from "./tempDir.ts";
 
 test("the working day starts at 6 in Lagos, and a closed day is never worked again", () => {

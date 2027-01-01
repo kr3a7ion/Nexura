@@ -1,4 +1,4 @@
-import { BookingPolicy, HotelDetails, type Extra as ExtraForSale } from "@hms/contract/settings/hotel";
+import { BookingPolicy, HotelDetails, Laundry, type Extra as ExtraForSale } from "@hms/contract/settings/hotel";
 import type { AppError, Extra } from "../../kernel/appError.ts";
 import type { Db } from "../../kernel/db.ts";
 import type { Context } from "../../runner/handler.ts";
@@ -13,9 +13,10 @@ export interface Hotel {
   details: HotelDetails;
   bookingPolicy: BookingPolicy;
   extras: ExtraForSale[];
+  laundry: Laundry;
 }
 
-const SETTINGS = { details: HotelDetails, bookingPolicy: BookingPolicy };
+const SETTINGS = { details: HotelDetails, bookingPolicy: BookingPolicy, laundry: Laundry };
 
 /** What was never saved, or came with an update, has its starting value. */
 function readSetting(db: Db, name: keyof typeof SETTINGS): object {
@@ -38,6 +39,7 @@ export function readHotel(db: Db): Hotel {
     details: readSetting(db, "details") as HotelDetails,
     bookingPolicy: readSetting(db, "bookingPolicy") as BookingPolicy,
     extras: db.prepare("SELECT name, price_kobo AS priceKobo, per FROM extras ORDER BY position").all() as ExtraForSale[],
+    laundry: readSetting(db, "laundry") as Laundry,
   };
 }
 

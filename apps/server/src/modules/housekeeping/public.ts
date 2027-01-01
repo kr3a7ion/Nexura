@@ -4,6 +4,8 @@ import { reportMove, turnOff } from "./doNotDisturb.ts";
 import { endEntry } from "./entries.ts";
 
 export { cleaningOf, makeDirty } from "./cleaning.ts";
+export { addCheck, allUndisturbed } from "./doNotDisturb.ts";
+export { cleansRooms } from "./staff.ts";
 
 type Writing = Pick<Context, "db" | "now" | "person" | "changed">;
 

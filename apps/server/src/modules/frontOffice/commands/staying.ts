@@ -3,6 +3,7 @@ import { workingDay } from "../../../kernel/businessDate.ts";
 import { giveRoom, holdNights } from "../../../kernel/roomNights.ts";
 import { handle } from "../../../runner/handler.ts";
 import { billMoney, groupFolioOf } from "../../finance/public.ts";
+import { reportMove } from "../../guestRequests/public.ts";
 import { guestMoved } from "../../housekeeping/public.ts";
 import { addBookingNote, changeBooking, mustCost, mustFitIn, paidByGroup } from "../../reservations/public.ts";
 import { endKeys, issueKeys, keepKeysUntil } from "../../security/public.ts";
@@ -50,6 +51,7 @@ const moveRoom = handle(contract.moveRoom, (input, context) => {
   mustCost(context, billMoney(db, { bookingId: id }).totalKobo, input.totalKobo);
   addBookingNote(context, id, `Moved to another room. ${reason}`);
   guestMoved(context, id, oldRoomId!);
+  reportMove(context, id);
   issueKeys(context, id, roomId, keysEnd(db, after), endKeys(context, id));
   return { version: after.version };
 });

@@ -4,7 +4,8 @@ import { holdForOffer, releaseGroupRooms } from "../src/kernel/heldRooms.ts";
 import { addNights } from "../src/kernel/nights.ts";
 import { countNights } from "../src/kernel/roomCount.ts";
 import { dropNights } from "../src/kernel/roomNights.ts";
-import { addRooms, closeRoom, contextOf, hold, holdGroup, newDatabase, Refused, TODAY } from "./smallHotel.ts";
+import { newDatabase } from "./newDatabase.ts";
+import { addRooms, closeRoom, contextOf, hold, holdGroup, Refused, TODAY } from "./smallHotel.ts";
 import { tempDir } from "./tempDir.ts";
 
 const night = (n: number) => addNights(TODAY, n);

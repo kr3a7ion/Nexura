@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import type { Db } from "./db.ts";
 
 /** How many digits each number has at least. */
-const DIGITS = { booking: 4, guest: 3, group: 3, waitlist: 3, account: 3, receipt: 5, invoice: 5, "credit note": 5, approval: 3, refund: 3 };
+const DIGITS = { booking: 4, guest: 3, group: 3, waitlist: 3, account: 3, receipt: 5, invoice: 5, "credit note": 5, approval: 3, refund: 3, request: 3, "found item": 4 };
 /** Without letters and digits that look alike. */
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 

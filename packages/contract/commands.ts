@@ -7,11 +7,13 @@ import { askRefund, giveDiscount, markRefundPaid, voidCharge, writeOff } from ".
 import { creditInvoice } from "./finance/invoices.ts";
 import { exportJournal, setAccountCode } from "./finance/journal.ts";
 import { addStayNote, checkIn, checkOut, extendStay, leaveEarly, moveRoom, setLateCheckout, walkIn } from "./frontOffice/stays.ts";
+import { addRequest, dropRequest, finishRequest, noteNoAnswer, takeRequest } from "./guestRequests/requests.ts";
 import { addGuest, addGuestNote, mergeGuests, showIdNumber, updateGuest } from "./guests/guests.ts";
 import { assignRooms, cleanAgain, finishCleaning, inspectRoom, requestRush, startCleaning } from "./housekeeping/cleaning.ts";
 import {
   askToEnter, cancelEntry, enterInDanger, goIn, recordEntry, recordWelfareCheck, reviewEntry, setDoNotDisturb,
 } from "./housekeeping/doNotDisturb.ts";
+import { confirmFoundItem, declineFoundItem, logFoundItem, moveFoundItem, returnFoundItem, sendFoundItem, setFoundItemValue, throwAwayFoundItem } from "./housekeeping/lostFound.ts";
 import { backUpNow, confirmRescueCode, makeRescueCode, setBackupFolder } from "./it/backups.ts";
 import { confirmClock } from "./it/clock.ts";
 import { registerDevice, removeDevice } from "./it/devices.ts";
@@ -34,7 +36,7 @@ import {
   addToWaitlist, bookFromWaitlist, changeWaitlistEntry, endOffer, moveOnWaitlist, noteWaitlistCall, offerRoom, removeFromWaitlist,
 } from "./reservations/waitlist.ts";
 import { showCode } from "./security/keys.ts";
-import { setBookingPolicy, setExtras, setHotelDetails } from "./settings/hotel.ts";
+import { setBookingPolicy, setExtras, setHotelDetails, setLaundryPrices } from "./settings/hotel.ts";
 import { setHotelName } from "./settings/setHotelName.ts";
 import {
   askToSign, cancelSigning, makePairCode, pairTablet, reportShown, setDeskSigning, showCard, signOnScreen, submitSignature, unpairTablet,
@@ -49,7 +51,7 @@ export const commands: readonly Command[] = [
   createUser, removeNewUser, resetPassword, unlockUsername, setRole, setLevel, blockScreen, markLeft,
   setRoleDepartment, setRoleScreen,
   registerDevice, removeDevice, confirmClock, setBackupFolder, backUpNow, makeRescueCode, confirmRescueCode,
-  setHotelName, setHotelDetails, setBookingPolicy, setExtras,
+  setHotelName, setHotelDetails, setBookingPolicy, setExtras, setLaundryPrices,
   addRoomType, changeRoomType, setRoomTypePrice, removeRoomType, addRooms, removeRoom,
   addRatePlan, changeRatePlan, setRatePlanPrice, removeRatePlan, setNightPrices, setNightRules,
   closeRoom, reopenRoom, setTax,
@@ -57,6 +59,8 @@ export const commands: readonly Command[] = [
   holdGroup, changeGroup, changeGroupRooms, pickUpGroupRoom, releaseGroup, cancelGroup,
   addToWaitlist, changeWaitlistEntry, moveOnWaitlist, noteWaitlistCall, removeFromWaitlist, offerRoom, endOffer, bookFromWaitlist,
   checkIn, walkIn, checkOut, leaveEarly, extendStay, moveRoom, setLateCheckout, addStayNote, showCode,
+  addRequest, takeRequest, finishRequest, noteNoAnswer, dropRequest,
+  logFoundItem, moveFoundItem, returnFoundItem, sendFoundItem, throwAwayFoundItem, setFoundItemValue, confirmFoundItem, declineFoundItem,
   assignRooms, startCleaning, finishCleaning, inspectRoom, cleanAgain, requestRush,
   setDoNotDisturb, recordWelfareCheck, askToEnter, enterInDanger, goIn, recordEntry, cancelEntry, reviewEntry,
   setDeskSigning, makePairCode, pairTablet, unpairTablet, askToSign, cancelSigning, reportShown, submitSignature, signOnScreen, showCard,

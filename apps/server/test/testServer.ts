@@ -5,6 +5,7 @@ import { onTestFinished } from "vitest";
 import { openDatabase, type Db } from "../src/kernel/db.ts";
 import type { Parts } from "../src/parts.ts";
 import { startServer } from "../src/server.ts";
+import { putReadyHotel } from "./readyHotel.ts";
 import { testParts } from "./testParts.ts";
 
 export interface TestServer {
@@ -18,6 +19,7 @@ export interface TestServer {
 const silent = pino({ level: "silent" });
 
 export async function startTestServer(dataDir: string, parts: Parts = testParts, log: Logger = silent): Promise<TestServer> {
+  putReadyHotel(dataDir);
   const config = { dataDir, host: "127.0.0.1", port: 0, addresses: [], logLevel: "info" };
   const { port, stop } = await startServer(config, log, parts);
   const db = openDatabase(path.join(dataDir, "hotel.db"));

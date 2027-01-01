@@ -33,9 +33,10 @@ function openOlder(before: string) {
   return { db, migrate: (until?: string) => run(until ? migrationsBefore(until) : SHIPPED) };
 }
 
-/** Without the two rows that Part 12 adds to tables that were there. */
+/** Without the rows that later parts add to tables that were there. */
+const LATER = ["withholding-2025", "credit note", "request", "found item"];
 const rowsOf = (db: Db, table: string) => (db.prepare(`SELECT * FROM "${table}"`).all() as { id?: string; name?: string }[])
-  .filter(({ id, name }) => id !== "withholding-2025" && name !== "credit note") as object[];
+  .filter(({ id, name }) => !LATER.includes(id ?? name ?? "")) as object[];
 
 test("the tables for rooms arrive in a hotel that already has people and settings, and touch neither", () => {
   const { db, migrate } = openOlder("0003");
@@ -275,7 +276,7 @@ test("check-in arrives in a hotel with guests who have paid, waiting requests an
     idCard: { type: "NIN", number: "70123456789", isSeen: true }, signature: "paper", payments: [{ amountKobo: total - 1_075_000, method: "cash" }],
   });
   vi.setSystemTime(timeOn(next, "05:00"));
-  assert.deepEqual(run("frontOffice.checkOut", { bookingId: "A" }), { owedBackKobo: 0 });
+  assert.deepEqual(run("frontOffice.checkOut", { bookingId: "A" }), { owedBackKobo: 0, openLaundry: [] });
   assert.equal(read("finance.bill", { folioId: "fa" }).bill.totalKobo, total);
   assert.deepEqual(read("frontOffice.rooms", {}).items.map(({ number, state }: any) => [number, state]), [["101", "dirty"], ["102", "closed"]]);
   db.close();
@@ -397,5 +398,52 @@ test("housekeeping arrives in a hotel with approvals, a refund that hangs on one
   assert.throws(() => inspect("test", "101", 4), { code: "OWN_WORK" }, "who said that it was clean");
   assert.equal(inspect("m", "101", 4).isPassed, true);
   assert.equal(atDesk(db, "m").run("housekeeping.finishCleaning", { roomId: "103", version: 3 }).version, 4);
+  db.close();
+});
+
+test("guest requests arrive in a hotel that has worked with everything up to housekeeping", () => {
+  const { db, migrate } = openOlder("0014");
+  addRooms(db, { Standard: ["101", "102", "103"] });
+  addBookings(db, ["A", "B"]);
+  openHotelKey(db, tempDir());
+  vi.useFakeTimers({ toFake: ["Date"], now: timeOn(TODAY, "15:00") });
+  onTestFinished(() => { vi.useRealTimers(); });
+  const until = addNights(TODAY, 3);
+  db.exec(`
+    UPDATE hotel SET business_date = '${TODAY}', set_up_at = 5;
+    INSERT INTO staff (id, name, job_title, department, level, created_at, updated_at) VALUES ('m', 'Manager', '', 'Management', 'Manager', 0, 0), ('c', 'Cleaner', '', 'Housekeeping', 'Staff', 0, 0);
+    INSERT INTO room_type_prices VALUES ('Standard', '2000-01-01', 1000000);
+    INSERT INTO folios (id, number, booking_id, created_at) VALUES ('fa', 'FO-A', 'A', 7), ('fb', 'FO-B', 'B', 7);
+    UPDATE bookings SET arrival = '${TODAY}', departure = '${until}';
+    INSERT INTO room_nights (booking_id, night, room_type_id, room_id, rate_kobo, occupies, charge) VALUES ('A', '${TODAY}', 'Standard', '101', 1000000, 1, 'planned'), ('B', '${TODAY}', 'Standard', '102', 1000000, 1, 'planned');`);
+  // The program as it is now works on the older tables, as long as nobody checks out or asks for anything.
+  const [desk, cleaner, manager] = [atDesk(db, "test"), atDesk(db, "c", "HK"), atDesk(db, "m")];
+  for (const [bookingId, roomId] of [["A", "101"], ["B", "102"]] as const) {
+    desk.run("frontOffice.checkIn", {
+      bookingId, version: 1, guest: { name: "Test", phone: "0803 123 4567" }, adults: 1, roomId, totalKobo: 1_075_000,
+      idCard: { type: "NIN", number: "70123456789", isSeen: true }, signature: "paper", payments: [{ amountKobo: 1_075_000, method: "cash" }],
+    });
+  }
+  desk.run("finance.postCharge", { folioId: "fa", category: "Laundry", description: "Shirts", unitKobo: 200_000, totalKobo: 215_000 });
+  const versionOf = (number: string) => desk.read("housekeeping.rooms", {}).items.find((each: any) => each.number === number).version;
+  for (const name of ["cleanAgain", "startCleaning", "finishCleaning"]) cleaner.run(`housekeeping.${name}`, { roomId: "103", version: versionOf("103") });
+  manager.run("housekeeping.inspectRoom", { roomId: "103", version: versionOf("103"), failed: [] });
+  cleaner.run("housekeeping.setDoNotDisturb", { roomId: "102", isOn: true, reason: "The guest told me at the door" });
+  cleaner.run("housekeeping.askToEnter", { roomId: "102", why: "no answer", reason: "Knocked three times, no answer." });
+  const tables = db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT IN ('schema_migrations', 'number_gaps')").pluck().all() as string[];
+  const kept = () => Object.fromEntries(tables.map((table) => [table, rowsOf(db, table)]));
+  const before = kept();
+  for (const table of ["door_keys", "payments", "inspections", "do_not_disturb", "approvals", "room_entries", "folio_entries"]) assert.ok(before[table]!.length > 0, `${table} has rows`);
+
+  migrate();
+  assert.deepEqual(kept(), before);
+  assert.deepEqual(db.pragma("foreign_key_check"), []);
+  desk.run("guestRequests.addRequest", { bookingId: "A", kind: "wake-up", time: "18:00" });
+  const { number } = desk.run("guestRequests.addRequest", { bookingId: "B", kind: "towels" });
+  cleaner.run("housekeeping.logFoundItem", { description: "Scarf", category: "clothing", roomId: "102", storage: "Shelf" });
+  const [item] = desk.read("housekeeping.foundItems", {}).items;
+  assert.deepEqual([number, item.number, item.bookingId], ["GR-002", "LF-0001", "B"]);
+  assert.deepEqual([desk.read("settings.hotel", {}).laundry, desk.read("guestRequests.openRequests", {}).items.length], [{ prices: [] }, 2]);
+  assert.equal(cleaner.read("housekeeping.entries", {}).items.length, 1);
   db.close();
 });
