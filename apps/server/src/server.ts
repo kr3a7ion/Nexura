@@ -13,6 +13,7 @@ import { createLive } from "./http/live.ts";
 import { addReadRoutes } from "./http/reads.ts";
 import { startWorker } from "./jobs/worker.ts";
 import { openDatabase, type Db } from "./kernel/db.ts";
+import { openHotelKey } from "./kernel/hotelKey.ts";
 import { runMigrations } from "./kernel/migrate.ts";
 import { createParts, type Parts } from "./parts.ts";
 import { findBrokenLine } from "./runner/audit.ts";
@@ -38,6 +39,7 @@ export async function startServer(config: Config, log: Logger, parts: Parts = cr
       backupDir: path.join(config.dataDir, "backups"),
       log,
     });
+    openHotelKey(db, config.dataDir);
     return await listen(db, config, log, parts);
   } catch (err) {
     db.close();

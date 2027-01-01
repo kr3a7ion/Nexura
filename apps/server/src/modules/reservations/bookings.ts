@@ -1,4 +1,5 @@
 // A booking, and its price.
+import crypto from "node:crypto";
 import type { Kobo } from "@hms/contract/money";
 import type { BOOKING_STATUSES, SOURCES } from "@hms/contract/reservations/fields";
 import type { BookingSummary } from "@hms/contract/reservations/reads";
@@ -37,6 +38,14 @@ export interface Booking {
   source: (typeof SOURCES)[number];
   eta: string;
   requests: string;
+  /** The room the guest is in, or was last in. */
+  roomId: string | null;
+  checkedInAt: number | null;
+  checkedOutAt: number | null;
+  /** The time they leave by. Null: the hotel's own. */
+  leavesBy: string | null;
+  /** Why they did not pay for nights after the departure. */
+  overdueReason: string | null;
   /** Not null: the dates were changed too late to cancel for free, and this first-night rate still counts for the fee. */
   lateRateKobo: Kobo | null;
   /** The bill of the group or company that paid for the rooms then. The fee stays theirs. */
@@ -49,7 +58,8 @@ export interface Booking {
 export function findBooking(db: Db, id: string): Booking | undefined {
   const row = db.prepare(`
     SELECT id, number, version, status, guest_id AS guestId, group_id AS groupId, room_type_id AS roomTypeId, rate_plan_id AS ratePlanId,
-           arrival, departure, adults, children, source, eta, requests, late_rate_kobo AS lateRateKobo, late_folio_id AS lateFolioId
+           arrival, departure, adults, children, source, eta, requests, room_id AS roomId, checked_in_at AS checkedInAt, checked_out_at AS checkedOutAt,
+           leaves_by AS leavesBy, overdue_reason AS overdueReason, late_rate_kobo AS lateRateKobo, late_folio_id AS lateFolioId
     FROM bookings WHERE id = ?`).get(id) as Omit<Booking, "nights" | "extras"> | undefined;
   return row && {
     ...row,
@@ -88,7 +98,8 @@ const recordOf = ({ id: _, version: __, requests: ___, ...booking }: Booking) =>
 export function reportBooking({ db, changed }: Pick<Context, "db" | "changed">, id: string, before: Booking | null): Booking {
   const booking = findBooking(db, id)!;
   const after = recordOf(booking);
-  changed({ topic: "nights", record: "booking", id, version: booking.version, before: before && recordOf(before), after, central: after });
+  const { overdueReason: _, ...central } = after;
+  changed({ topic: "nights", record: "booking", id, version: booking.version, before: before && recordOf(before), after, central });
   return booking;
 }
 
@@ -97,6 +108,13 @@ export function changeBooking(context: Pick<Context, "db" | "now" | "changed">, 
   write();
   context.db.prepare("UPDATE bookings SET version = version + 1, updated_at = ? WHERE id = ?").run(context.now, before.id);
   return reportBooking(context, before.id, before);
+}
+
+/** For the next person at the desk. What it says stays out of the audit log. */
+export function addBookingNote({ db, now, person, changed }: Pick<Context, "db" | "now" | "person" | "changed">, bookingId: string, text: string): void {
+  const id = crypto.randomUUIDv7();
+  db.prepare("INSERT INTO booking_notes (id, booking_id, text, created_at, created_by) VALUES (?, ?, ?, ?, ?)").run(id, bookingId, text, now, person.personId);
+  changed({ topic: "nights", record: "bookingNote", id, version: 1, before: null, after: { bookingId } });
 }
 
 /** The rooms of a stay, one after another. */

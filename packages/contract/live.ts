@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Audience } from "./command.ts";
 import { BILL_SCREENS } from "./finance/bills.ts";
 import { BOOKING_SCREENS } from "./reservations/fields.ts";
+import { KEY_SCREENS } from "./security/keys.ts";
 
 /** The lists a change can belong to, and who hears of it. */
 export const TOPICS: Readonly<Record<string, Audience>> = {
@@ -9,7 +10,9 @@ export const TOPICS: Readonly<Record<string, Audience>> = {
   staff: ["staff-directory", "user-management", "department-levels"],
   roles: ["settings-roles", "user-management", "staff-directory"],
   devices: ["device-management"],
+  // Types and rooms, and how clean each room is.
   rooms: "everyone",
+  keys: KEY_SCREENS,
   rates: ["rate-management", "rate-calendar", "new-reservation", "walk-in", "check-in", "group-bookings", "waitlist", "reservation-grid", "room-types"],
   // Bookings, groups, the waiting list and closed rooms, so also the counts of free rooms. A screen loads counts again when the working day changes.
   nights: [
@@ -17,6 +20,8 @@ export const TOPICS: Readonly<Record<string, Audience>> = {
     "dashboard-mgmt", "room-types", "rp-occupancy", "work-orders", "hk-board",
   ],
   guests: BOOKING_SCREENS,
+  // Requests and answers. The event has no names or amounts, and each person reads only what is for them.
+  approvals: "everyone",
   // Bills, payments, receipts and invoices, and the companies that pay later.
   bills: [...new Set([...BOOKING_SCREENS, ...BILL_SCREENS])],
 };

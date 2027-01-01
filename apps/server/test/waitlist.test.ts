@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { waitlist as waitlistRead } from "@hms/contract/reservations/waitlist";
 import { test } from "vitest";
-import { addClosure } from "../src/modules/property/closures.ts";
 import { saveJobs } from "../src/runner/changes.ts";
 import { endWhatIsOver } from "../src/modules/reservations/endHolds.ts";
 import { workingDay } from "../src/kernel/businessDate.ts";
+import { closeRoom } from "./smallHotel.ts";
 import { openForGuests } from "./propertyHotel.ts";
 import { quickParts } from "./testParts.ts";
 import { countRows, currentEpoch, startTestServer } from "./testServer.ts";
@@ -225,7 +225,7 @@ test("a room that is closed after it was offered can't be booked, and a new offe
   const { server, desk, add, find, must, act, today, standard, roomIds, show, book } = await openWithList();
   const ada = await add("Ada", { roomTypeId: standard, arrival: today, nights: 1 });
   assert.equal((await must("offerRoom", ada)).room, "101");
-  addClosure(server.db, { roomId: roomIds["101"]!, from: today, until: null, reason: "Leak" }, { personId: "test", now: 0, today });
+  closeRoom(server.db, { roomId: roomIds["101"]!, from: today, until: null, reason: "Leak" }, { personId: "test", now: 0, today });
   const yes = { ...book, totalKobo: VAT(3_500_000) };
   const { body } = await act("bookFromWaitlist", ada, yes);
   assert.equal(body.error.code, "ROOM_CLOSED");

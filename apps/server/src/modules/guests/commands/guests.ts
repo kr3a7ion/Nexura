@@ -1,6 +1,7 @@
 import * as contract from "@hms/contract/guests/guests";
 import { handle } from "../../../runner/handler.ts";
 import { addNote, changeGuest, findGuest, findSamePerson, getGuest, makeGuest } from "../guests.ts";
+import { idNumberOf } from "../idCards.ts";
 
 const addGuest = handle(contract.addGuest, ({ contact, care }, context) => {
   const twin = findSamePerson(context.db, contact);
@@ -23,4 +24,13 @@ const addGuestNote = handle(contract.addGuestNote, ({ guestId, text }, context) 
   return {};
 });
 
-export const guestHandlers = [addGuest, updateGuest, addGuestNote];
+const showIdNumber = handle(contract.showIdNumber, ({ guestId }, context) => {
+  const { db, changed, refuse } = context;
+  const { version } = getGuest(context, guestId);
+  const number = idNumberOf(db, guestId);
+  if (!number) throw refuse("NO_ID", "This guest has not shown an ID yet.");
+  changed({ topic: "guests", record: "guest", id: guestId, version, before: null, after: { hasSeen: "ID number" } });
+  return { number };
+});
+
+export const guestHandlers = [addGuest, updateGuest, addGuestNote, showIdNumber];

@@ -106,8 +106,8 @@ export function holdNights(context: RoomContext, booking: { bookingId: string; r
   mustBeOnSale(context, roomTypeId, nights[0]!.night, nights.at(-1)!.night);
 
   withoutOverbooking(context, nights.map(({ night }) => night), () => {
-    const held = db.prepare("SELECT night, room_id AS roomId FROM room_nights WHERE booking_id = ? AND occupies = 1 ORDER BY night")
-      .all(bookingId) as Pick<Row, "night" | "roomId">[];
+    const held = db.prepare("SELECT night, room_id AS roomId FROM room_nights WHERE booking_id = ? AND occupies = 1 AND night >= ? ORDER BY night")
+      .all(bookingId, context.today) as Pick<Row, "night" | "roomId">[];
     // Otherwise nobody would have checked that the nights with no room fit the ones that have one.
     if (new Set([...held, ...nights].map(({ roomId }) => roomId === null)).size > 1) {
       throw new Error(`Booking ${bookingId} can't have some nights with a room and some without.`);
@@ -201,20 +201,29 @@ export interface Ended {
 }
 
 /**
+ * The nights a guest in the house has to pay and that are not on a bill yet: those before the check-out day, and the
+ * first one, also when the guest leaves on the day of arrival.
+ */
+export const owedNights = (db: Db, bookingId: string, leavingOn: string) => db.prepare(`
+  SELECT night FROM room_nights WHERE booking_id = @bookingId AND charge = 'planned'
+    AND (night < @leavingOn OR night = (SELECT min(night) FROM room_nights WHERE booking_id = @bookingId AND charge <> 'dropped'))
+  ORDER BY night`).pluck().all({ bookingId, leavingOn }) as string[];
+
+/**
  * Ends a stay, on the due day or before. `leavingOn` is the check-out day, which changes at midnight
  * (section 4.4). Nights before it are owed. So is the first night, also when the guest leaves the same day.
  */
 export function endStay({ db, today }: Pick<RoomContext, "db" | "today">, bookingId: string, leavingOn: string): Ended {
   return immediateTransaction(db, () => {
-    const first = db.prepare("SELECT min(night) FROM room_nights WHERE booking_id = ? AND charge <> 'dropped'").pluck().get(bookingId);
+    const posted = owedNights(db, bookingId, leavingOn);
     const planned = db.prepare("SELECT night FROM room_nights WHERE booking_id = ? AND charge = 'planned' ORDER BY night")
       .pluck().all(bookingId) as string[];
-    const isOwed = (night: string) => night < leavingOn || night === first;
+    const isOwed = (night: string) => posted.includes(night);
     const update = db.prepare("UPDATE room_nights SET charge = ? WHERE booking_id = ? AND night = ?");
     for (const night of planned) update.run(isOwed(night) ? "posted" : "dropped", bookingId, night);
     // Whatever is still being sold is on sale again, also a night the guest has paid for.
     db.prepare("UPDATE room_nights SET occupies = 0 WHERE booking_id = ? AND night >= ?").run(bookingId, today);
-    return { posted: planned.filter(isOwed), dropped: planned.filter((night) => !isOwed(night)) };
+    return { posted, dropped: planned.filter((night) => !isOwed(night)) };
   });
 }
 

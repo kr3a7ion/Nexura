@@ -4,9 +4,8 @@ import type { Db } from "../src/kernel/db.ts";
 import { addNights, nightsBetween } from "../src/kernel/nights.ts";
 import { countNights } from "../src/kernel/roomCount.ts";
 import { dropNights, endStay, giveRoom } from "../src/kernel/roomNights.ts";
-import { addClosure } from "../src/modules/property/closures.ts";
 import { releaseGroupRooms } from "../src/kernel/heldRooms.ts";
-import { addBookings, addRooms, contextOf, hold, holdGroup, newDatabase, Refused, TODAY } from "./smallHotel.ts";
+import { addBookings, addRooms, closeRoom, contextOf, hold, holdGroup, newDatabase, Refused, TODAY } from "./smallHotel.ts";
 import { tempDir } from "./tempDir.ts";
 
 // ── The front end's rule, copied to measure against ───────────────────────────────────────────────
@@ -91,7 +90,7 @@ function randomHotel(db: Db, seed: number): MockHotel {
       });
     } else if (action < 8) {
       const room = pick(hotel.ROOMS).id, from = addNights(TODAY, below(DAYS)), until = addNights(from, below(6));
-      addClosure(db, { roomId: room, from, until, reason: "test" }, { personId: "test", now: 0, today: TODAY });
+      closeRoom(db, { roomId: room, from, until, reason: "test" });
       hotel.closures.push({ room, from, until });
     } else if (booking && action === 8) {
       const room = pick(hotel.ROOMS);

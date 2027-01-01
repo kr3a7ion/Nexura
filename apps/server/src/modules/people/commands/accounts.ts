@@ -5,8 +5,9 @@ import type { Db } from "../../../kernel/db.ts";
 import { handle, handlePrepared, type Handler } from "../../../runner/handler.ts";
 import { temporaryPassword, type Passwords } from "../passwords.ts";
 import {
-  addPerson, changePerson, departmentOff, getAccount, getPerson, isManagers, mustManage, removePerson, setPassword,
+  addPerson, changePerson, departmentOff, getAccount, getPerson, isManagers, mustManage, rememberGiver, removePerson, setPassword,
 } from "../people.ts";
+import { dropApprover } from "../../approvals/public.ts";
 import { endSessions } from "../sessions.ts";
 import { clearTries } from "../tries.ts";
 
@@ -56,7 +57,7 @@ export function accountHandlers(passwords: Passwords): Handler[] {
     contract.resetPassword,
     newTemporary,
     ({ personId }, context, { password, hash }) => {
-      const { db, person: by, refuse } = context;
+      const { db, now, person: by, refuse } = context;
       if (!isManagers(by.role)) throw refuse("NOT_YOURS", "Only HR, IT or a manager can reset passwords.");
       const { username, role, level } = getAccount(context, personId);
       if (by.personId === personId) throw refuse("NOT_YOURS", "Someone else resets your password.");
@@ -64,6 +65,7 @@ export function accountHandlers(passwords: Passwords): Handler[] {
         throw refuse("NOT_YOURS", "Only a hotel manager can reset a manager's, IT's or HR's password.");
       }
       changePerson(context, personId, () => setPassword(db, personId, hash, true));
+      rememberGiver(db, personId, by.personId, now);
       endSessions(db, personId);
       clearTries(db, personId);
       return { personId, username, temporaryPassword: password };
@@ -96,6 +98,8 @@ export function accountHandlers(passwords: Passwords): Handler[] {
       db.prepare("UPDATE users SET role = ? WHERE person_id = ?").run(role, personId);
       db.prepare("UPDATE staff SET department = ?, level = ? WHERE id = ?").run(department, level, personId);
     });
+    // A manager chose them for the work they did.
+    if (role !== target.role) dropApprover(context, personId);
     return {};
   });
 

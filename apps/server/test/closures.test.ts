@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { addNights } from "../src/kernel/nights.ts";
 import { countNights } from "../src/kernel/roomCount.ts";
-import { addClosure, extendClosures } from "../src/modules/property/closures.ts";
+import { extendClosures } from "../src/modules/property/closures.ts";
 import { createParts } from "../src/parts.ts";
 import { openWithRooms } from "./propertyHotel.ts";
-import { addRooms, newDatabase, TODAY } from "./smallHotel.ts";
+import { addRooms, closeRoom, newDatabase, TODAY } from "./smallHotel.ts";
 import { tempDir } from "./tempDir.ts";
 
 test("closing a room names the bookings it hits; it opens again only when every closure on it has ended", async () => {
@@ -42,12 +42,11 @@ test("each day a job closes one more night for a room that waits to be fixed, al
   assert.ok(createParts().jobs["extendClosures"], "the server runs it");
   const db = newDatabase(tempDir());
   addRooms(db, { Standard: ["101", "102", "103"] });
-  const by = { personId: "test", now: 0, today: TODAY };
   const closed = (room: string) => db.prepare("SELECT max(night) FROM closed_nights WHERE room_id = ?").pluck().get(room);
   const last = (day: number) => addNights(TODAY, day + 364);
-  addClosure(db, { roomId: "101", from: TODAY, until: null, reason: "Flood" }, by);
-  addClosure(db, { roomId: "102", from: TODAY, until: addNights(TODAY, 2), reason: "Paint" }, by);
-  const finished = addClosure(db, { roomId: "103", from: TODAY, until: null, reason: "Fixed" }, by);
+  closeRoom(db, { roomId: "101", from: TODAY, until: null, reason: "Flood" });
+  closeRoom(db, { roomId: "102", from: TODAY, until: addNights(TODAY, 2), reason: "Paint" });
+  const finished = closeRoom(db, { roomId: "103", from: TODAY, until: null, reason: "Fixed" });
   db.prepare("UPDATE room_closures SET reopened_at = 1 WHERE id = ?").run(finished);
   const run = (day: number) => extendClosures.run({}, { save: () => {}, db, now: morning(day) });
 
@@ -69,7 +68,7 @@ test("each day a job closes one more night for a room that waits to be fixed, al
 test("the job runs an hour ahead, so a room is not on sale in the first hour of a new day", async () => {
   const db = newDatabase(tempDir());
   addRooms(db, { Standard: ["101"] });
-  addClosure(db, { roomId: "101", from: TODAY, until: TODAY, reason: "Paint" }, { personId: "test", now: 0, today: TODAY });
+  closeRoom(db, { roomId: "101", from: TODAY, until: TODAY, reason: "Paint" });
   const at = (time: string) => extendClosures.run({}, { save: () => {}, db, now: Date.parse(`${addNights(TODAY, 1)}T${time}Z`) });
   const tomorrow = () => countNights(db, addNights(TODAY, 1), 1)[0]!.toSell;
   await at("03:59");

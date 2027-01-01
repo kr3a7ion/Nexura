@@ -5,8 +5,7 @@ import type { Db } from "../src/kernel/db.ts";
 import { addNights, nightsBetween } from "../src/kernel/nights.ts";
 import { countNights } from "../src/kernel/roomCount.ts";
 import { dropNights, endStay, giveRoom, hitsOf, swapRooms, type RoomContext } from "../src/kernel/roomNights.ts";
-import { addClosure } from "../src/modules/property/closures.ts";
-import { addBookings, addRooms, contextOf, hold, newDatabase, Refused, TODAY } from "./smallHotel.ts";
+import { addBookings, addRooms, closeRoom, contextOf, hold, newDatabase, Refused, TODAY } from "./smallHotel.ts";
 import { tempDir } from "./tempDir.ts";
 
 /** Night 0 is the working day. */
@@ -224,7 +223,7 @@ test("closing a room keeps its bookings, names them, and may leave the type over
   book("A", { room: "201", nights: 3 });
   for (const id of ["B", "C"]) book(id, { nights: 3 });
   const closure = { roomId: "201", from: night(1), until: night(1), reason: "Leaking shower" };
-  const id = addClosure(db, closure, { personId: "test", now: 0, today: TODAY });
+  const id = closeRoom(db, closure);
   assert.deepEqual(hitsOf(db, id, TODAY), [
     { bookingId: "A", nights: [night(1)], hasRoom: true },
     { bookingId: "B", nights: [night(1)], hasRoom: false },
@@ -246,17 +245,16 @@ test("closing a room keeps its bookings, names them, and may leave the type over
 test("a closure names no booking without a room while there are rooms enough", () => {
   book("A", { nights: 2 });
   book("S", { type: "Standard", nights: 2 });
-  const by = { personId: "test", now: 0, today: TODAY };
-  assert.deepEqual(hitsOf(db, addClosure(db, { roomId: "201", from: night(0), until: null, reason: "Paint" }, by), TODAY), []);
-  addClosure(db, { roomId: "202", from: night(0), until: null, reason: "Paint" }, by);
-  const third = addClosure(db, { roomId: "203", from: night(1), until: null, reason: "Paint" }, by);
+  assert.deepEqual(hitsOf(db, closeRoom(db, { roomId: "201", from: night(0), until: null, reason: "Paint" }), TODAY), []);
+  closeRoom(db, { roomId: "202", from: night(0), until: null, reason: "Paint" });
+  const third = closeRoom(db, { roomId: "203", from: night(1), until: null, reason: "Paint" });
   assert.deepEqual(hitsOf(db, third, TODAY), [{ bookingId: "A", nights: [night(1)], hasRoom: false }]);
 });
 
 test("a guest moves within a type that is oversold", () => {
   book("A", { room: "201" });
   for (const id of ["B", "C"]) book(id);
-  addClosure(db, { roomId: "201", from: night(0), until: null, reason: "No light" }, { personId: "test", now: 0, today: TODAY });
+  closeRoom(db, { roomId: "201", from: night(0), until: null, reason: "No light" });
   assert.equal(freeOn(0), -1);
   giveRoom(desk, "A", "202");
   assert.equal(freeOn(0), -1);
@@ -305,9 +303,8 @@ test("nights of a room type that is gone, or never was, are refused", () => {
 });
 
 test("neither a split nor the list of free rooms offers a closed room", () => {
-  const by = { personId: "test", now: 0, today: TODAY };
-  addClosure(db, { roomId: "101", from: night(1), until: night(1), reason: "Paint" }, by);
-  addClosure(db, { roomId: "102", from: night(0), until: night(0), reason: "Paint" }, by);
+  closeRoom(db, { roomId: "101", from: night(1), until: night(1), reason: "Paint" });
+  closeRoom(db, { roomId: "102", from: night(0), until: night(0), reason: "Paint" });
   const { details } = refusal(() => book("A", { type: "Standard", nights: 2 }));
   assert.deepEqual(details.split.map(({ number }: { number: string }) => number), ["101", "102"]);
   assert.deepEqual(refusal(() => book("A", { room: "101", from: 1 })).details.freeRooms.map(({ number }: { number: string }) => number), ["102"]);

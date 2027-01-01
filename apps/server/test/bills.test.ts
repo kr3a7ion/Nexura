@@ -96,7 +96,7 @@ test("an entry, a payment and a receipt are never changed or deleted, whatever t
   assert.throws(() => copy("'y', folio_id, booking_id, kind, '', '', night, 1, id, -amount_kobo"), /UNIQUE|same amount/, "answered once");
 
   const [payment] = db.prepare("SELECT id FROM payments").pluck().all() as [string];
-  const give = (amount: number, to = folioId) => db.prepare("INSERT INTO payment_allocations SELECT 'g' || random(), id, ?, ?, 0, created_by FROM payments WHERE id = ?").run(to, amount, payment);
+  const give = (amount: number, to = folioId) => db.prepare("INSERT INTO payment_allocations SELECT 'g' || random(), id, ?, ?, 0, created_by, NULL FROM payments WHERE id = ?").run(to, amount, payment);
   assert.throws(() => give(1), /given out once/);
   assert.throws(() => give(-100_001), /given out once/, "a bill can't give away more than it got");
   assert.throws(() => db.prepare("INSERT INTO payments (id, amount_kobo, method, reference, business_date, created_at, created_by) SELECT 'z', 1, 'cash', '', '', 0, created_by FROM payments").run(), /needs a receipt/);

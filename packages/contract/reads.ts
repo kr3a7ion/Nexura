@@ -1,5 +1,8 @@
+import { approvers, forBill, waiting } from "./approvals/approvals.ts";
 import { accounts } from "./finance/accounts.ts";
 import { bill, document, documents } from "./finance/bills.ts";
+import { refundsToPay } from "./finance/corrections.ts";
+import { earlyQuote, extendQuote, rooms as roomStates, roomsFor, today } from "./frontOffice/reads.ts";
 import { guest, guests } from "./guests/guests.ts";
 import { devices } from "./it/devices.ts";
 import { me, roles, staff } from "./people/reads.ts";
@@ -9,8 +12,9 @@ import { rooms, roomTypes } from "./property/roomTypes.ts";
 import { taxes } from "./property/tax.ts";
 import type { Read } from "./read.ts";
 import { group, groupQuote, groups, holds } from "./reservations/groups.ts";
-import { booking, bookings, endQuote, search, toAssign } from "./reservations/reads.ts";
+import { booking, bookings, endQuote, rateQuote, search, toAssign } from "./reservations/reads.ts";
 import { waitlist } from "./reservations/waitlist.ts";
+import { keys } from "./security/keys.ts";
 import { hotel } from "./settings/hotel.ts";
 import { start } from "./setup/setup.ts";
 
@@ -18,6 +22,7 @@ import { start } from "./setup/setup.ts";
 export const reads: readonly Read[] = [
   start, me, staff, roles, devices, hotel,
   roomTypes, rooms, ratePlans, rateCalendar, quote, availability, closures, taxes,
-  bookings, booking, search, toAssign, endQuote, groups, group, groupQuote, holds, waitlist, guests, guest,
-  bill, documents, document, accounts,
+  bookings, booking, search, toAssign, endQuote, rateQuote, groups, group, groupQuote, holds, waitlist, guests, guest,
+  today, roomStates, roomsFor, extendQuote, earlyQuote, keys,
+  bill, documents, document, accounts, refundsToPay, waiting, forBill, approvers,
 ];

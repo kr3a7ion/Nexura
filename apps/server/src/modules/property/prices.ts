@@ -11,6 +11,10 @@ export function inRatio(price: Kobo, share: Kobo, whole: Kobo): Kobo {
   return Math.max(LOWEST_PRICE, naira * 100);
 }
 
+/** The price of a room type itself, without a plan. */
+export const typePriceOn = (db: Db, roomTypeId: string, night: string): Kobo => db.prepare(`
+  SELECT price_kobo FROM room_type_prices WHERE room_type_id = ? AND from_night <= ? ORDER BY from_night DESC LIMIT 1`).pluck().get(roomTypeId, night) as Kobo;
+
 type Price = { roomTypeId: string; priceKobo: Kobo } | { roomTypeId: null; priceKobo: null };
 
 /** The first price of a type or a plan has no start. */
@@ -18,21 +22,18 @@ export const FROM_THE_START = "2000-01-01";
 
 /** Finds prices for one plan. */
 export function createPriceList(db: Db, ratePlanId: string) {
-  const ofType = db.prepare(`
-    SELECT price_kobo FROM room_type_prices WHERE room_type_id = ? AND from_night <= ? ORDER BY from_night DESC LIMIT 1`).pluck();
   const ofPlan = db.prepare(`
     SELECT room_type_id AS roomTypeId, price_kobo AS priceKobo FROM rate_plan_prices
     WHERE rate_plan_id = ? AND from_night <= ? ORDER BY from_night DESC LIMIT 1`);
   const ofNight = db.prepare("SELECT price_kobo FROM rate_days WHERE rate_plan_id = ? AND room_type_id = ? AND night = ?").pluck();
-  const typePrice = (roomTypeId: string, night: string) => ofType.get(roomTypeId, night) as Kobo;
 
   /** What the plan charges, without a price set for the one night. */
   function planPrice(roomTypeId: string, night: string): Kobo {
-    const own = typePrice(roomTypeId, night);
+    const own = typePriceOn(db, roomTypeId, night);
     const plan = ofPlan.get(ratePlanId, night) as Price;
     if (plan.roomTypeId === null) return own;
     if (plan.roomTypeId === roomTypeId) return plan.priceKobo;
-    return inRatio(plan.priceKobo, own, typePrice(plan.roomTypeId, night));
+    return inRatio(plan.priceKobo, own, typePriceOn(db, plan.roomTypeId, night));
   }
 
   return (roomTypeId: string, night: string): { priceKobo: Kobo; isOwnPrice: boolean } => {

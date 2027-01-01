@@ -1,12 +1,12 @@
 {
-  "name": "HadaDesk",
-  "formerNames": ["Nexura"],
+  "name": "Q-Hive",
+  "formerNames": ["Nexura", "HadaDesk"],
   "product": "Hotel Suite",
   "tagline": "One suite for the whole hotel.",
-  "slug": "hadadesk",
-  "serviceDisplayName": "HadaDesk Hotel Server",
-  "certificateName": "HadaDesk Hotel Certificate",
-  "localHost": "hotel.hadadesk.internal",
+  "slug": "qhive",
+  "serviceDisplayName": "Q-Hive Hotel Server",
+  "certificateName": "Q-Hive Hotel Certificate",
+  "localHost": "hotel.qhive.internal",
   "centralUrl": "",
   "guestDomain": "",
   "support": ""

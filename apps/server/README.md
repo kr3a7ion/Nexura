@@ -22,7 +22,8 @@ There is no HTTPS yet (Part 4a), so the server answers only this computer; any o
 server's own addresses, as browsers do by themselves.
 
 While you develop, the records are in `apps/server/data`. Delete that folder to start again
-from nothing.
+from nothing. Its file `hotel.key` belongs to the database beside it: without it, ID numbers and door
+codes can't be read, and the server does not start. Door locks are pretend ones until Part 18.
 
 ## Settings
 
@@ -58,13 +59,15 @@ From the top folder:
 | `src/migrations` | The tables, as numbered SQL files. An applied file never changes. |
 | `src/runner` | What every command and read goes through: access, sending twice, the audit log, the epoch |
 | `src/jobs` | Work done after a command: the queue, the worker, tidying |
+| `src/adapters` | What talks to other systems. Now only door locks, pretend ones |
 | `src/modules` | One folder for each department, with its commands and reads |
 | `src/modules/people` | Staff, sign-in, sessions, wrong tries, and what each person may open |
 | `src/kernel/roomNights.ts`, `heldRooms.ts`, `roomCount.ts` | The only code that gives a room to a booking, a group or a waiting guest, and the only count of free rooms |
 | `src/modules/property` | Room types, rooms, prices, tax and closed rooms |
 | `src/modules/reservations` | Bookings, groups and the waiting list; `endHolds.ts` releases and passes on what is over |
 | `src/modules/guests` | Guest profiles |
-| `src/modules/finance` | Bills of guests, groups and companies: charges, payments, receipts, invoices and company accounts. `entries.ts` is the only code that adds to a bill. |
+| `src/modules/finance` | Bills of guests, groups and companies: charges, payments, receipts, invoices and company accounts. `entries.ts` is the only code that adds to a bill. `corrections.ts` and `refunds.ts` make one lower and give money back. |
+| `src/modules/approvals` | Requests that need a second person's yes. A command becomes one with `approvable(...)`, and is listed in `src/parts.ts`. |
 | `src/parts.ts` | The list of all commands, reads, jobs and topics the server is made of |
 | `packages/contract` | What the server and the screens share: commands, live events, errors, money, the product's name |
 

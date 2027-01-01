@@ -1,5 +1,6 @@
 import { accounts as accountsRead } from "@hms/contract/finance/accounts";
 import * as contract from "@hms/contract/finance/bills";
+import { refundsToPay as refundsToPayRead } from "@hms/contract/finance/corrections";
 import { addKobo } from "@hms/contract/money";
 import type { Db } from "../../kernel/db.ts";
 import { answer } from "../../runner/reader.ts";
@@ -9,6 +10,7 @@ import { findDocument } from "./documents.ts";
 import { findFolio, payerNameOf, payerOf } from "./folios.ts";
 import { invoicesOf, toInvoice } from "./invoices.ts";
 import { paymentsOn } from "./payments.ts";
+import { refundsOn, unpaidRefunds } from "./refunds.ts";
 
 const bill = answer(contract.bill, ({ folioId }, { db }) => {
   const folio = findFolio(db, folioId);
@@ -17,7 +19,7 @@ const bill = answer(contract.bill, ({ folioId }, { db }) => {
     bill: {
       ...folio, payer: payerOf(folio), payerName: payerNameOf(db, folioId),
       lines: linesOf(db, folioId), ...billMoney(db, { folioId }),
-      payments: paymentsOn(db, folioId), invoices: invoicesOf(db, folioId), toInvoiceKobo: toInvoice(db, folioId).totalKobo,
+      payments: paymentsOn(db, folioId), refunds: refundsOn(db, folioId), invoices: invoicesOf(db, folioId), toInvoiceKobo: toInvoice(db, folioId).totalKobo,
     },
   };
 });
@@ -54,4 +56,9 @@ const accounts = answer(accountsRead, (_query, { db }) => ({
   items: allAccounts(db).map((account) => ({ ...account, ...owedBy(db, account.id) })),
 }));
 
-export const financeReaders = [bill, documents, document, accounts];
+const refundsToPay = answer(refundsToPayRead, (_query, { db }) => ({
+  items: unpaidRefunds(db).map(({ id, number, folioId, amountKobo, method, at }) => (
+    { id, number, folioId, folioNumber: findFolio(db, folioId)!.number, payerName: payerNameOf(db, folioId), amountKobo, method, at })),
+}));
+
+export const financeReaders = [bill, documents, document, accounts, refundsToPay];

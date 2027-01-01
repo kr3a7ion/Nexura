@@ -17,6 +17,11 @@ export const BookingSummary = z.object({
   arrival: z.string(), departure: z.string(), nights: z.int(),
   /** Empty while it has no room. With more than one, the guest moves on each `from` after the first. */
   rooms: z.array(Part),
+  /** The room the guest is in, or was last in. Null before check-in. */
+  roomId: z.string().nullable(),
+  checkedInAt: z.int().nullable(), checkedOutAt: z.int().nullable(),
+  /** The time they leave by, such as "14:00". Null: the hotel's own. */
+  leavesBy: z.string().nullable(),
   adults: z.int(), children: z.int(), source: z.enum(SOURCES), eta: z.string(), requests: z.string(),
   /** The whole stay with tax, whoever pays: what was charged, and what is still to come. */
   totalKobo: z.int(),
@@ -65,9 +70,19 @@ export const booking = read({
       })),
       /** What the hotel's terms still ask for before keys are given, for the nights that the guest pays. */
       depositDueKobo: z.int(),
+      /** The latest first. */
+      notes: z.array(z.object({ text: z.string(), by: z.string(), at: z.int() })),
       ending: z.object({ reason: z.string(), feeKobo: z.int(), keptKobo: z.int(), billedKobo: z.int(), owedBackKobo: z.int(), by: z.string(), at: z.int() }).nullable(),
     }).nullable(),
   }),
+});
+
+/** What all nights would come to at an agreed rate, with VAT. Null when there is no such booking. */
+export const rateQuote = read({
+  name: "reservations.rateQuote",
+  screens: BOOKING_SCREENS,
+  query: z.object({ bookingId: Id, rateKobo: z.coerce.number().int().positive().max(10_000_000_000) }),
+  result: z.object({ quote: z.object({ nights: z.int(), totalKobo: z.int() }).nullable() }),
 });
 
 /** Arrivals in these days that have no room yet. */

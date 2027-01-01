@@ -19,6 +19,11 @@ const WIDER = {
   "property.roomTypes": "everyone", // room numbers and types are on nearly every screen
   "property.rooms": "everyone",
   "property.taxes": "everyone", // the VAT rate is printed on every bill
+  "approvals.approve": "everyone", // the server looks at who decides for the department, whatever screens they open
+  "approvals.decline": "everyone",
+  "approvals.askAgain": "everyone", // only who may give the command that was declined
+  "approvals.waiting": "everyone", // each person's own list
+  approvals: "everyone", // the event has no names or amounts
   hotel: "everyone",
   rooms: "everyone",
 } as Record<string, string>;
