@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
 import type { BillLine } from "@hms/contract/finance/bills";
 import { test } from "vitest";
-import { addNights } from "../src/kernel/nights.ts";
-import { openForBills } from "./billHotel.ts";
 import { atDesk } from "./desk.ts";
 import { VAT } from "./groupHotel.ts";
 import { Refused } from "./smallHotel.ts";
+import { at, openForStays } from "./stayHotel.ts";
 
-const PRESSES = 120;
+const PRESSES = 150;
 /** How often each button is pressed. */
-const BUTTONS = { charge: 5, pay: 5, move: 8, company: 4, end: 1, post: 1, invoice: 1, discount: 3, void: 3, rate: 2, refund: 4, decide: 7, handOver: 2 };
+const BUTTONS = {
+  charge: 5, pay: 5, move: 8, company: 4, end: 2, invoice: 3, discount: 3, void: 4, rate: 3, refund: 4, decide: 7, handOver: 2,
+  arrive: 8, changeRoom: 3, extend: 3, leaveEarly: 2, checkOut: 4, chargeLate: 3, nextDay: 2,
+};
 type Button = keyof typeof BUTTONS;
 
 /** Random numbers that are the same on every run, so a failure can be repeated. */
@@ -31,7 +33,7 @@ const withVat = (lines: readonly BillLine[]) => sum(lines.map(({ amountKobo, vat
  */
 async function mix(seed: number): Promise<Set<string>> {
   const { below, pick } = seeded(seed);
-  const { server, owner, ownerId, night, plan, standard, stay, holdGroup, pickUp, showGroup, accountId, openAccount, postStay, hire } = await openForBills(8_000_000);
+  const { server, owner, ownerId, night, plan, standard, stay, holdGroup, pickUp, showGroup, accountId, openAccount, hire, arriving, quoteOf, extend, leaveEarly, priceIn, moveTo, checkOut, roomIds } = await openForStays(8_000_000);
   const { db } = server;
   // Two people, because nobody decides on their own request. The owner gave the other one a password more than a day ago.
   const { personId: managerId } = await hire("MGT");
@@ -58,6 +60,7 @@ async function mix(seed: number): Promise<Set<string>> {
   let paid = 0;
   let refunded = 0;
   let handedOver = 0;
+  let day = 0;
   /** What each waiting request does to these sums. */
   const waiting = new Map<string, () => () => void>();
   /** `effect` looks at the bill just before the request is decided, and gives what it does if it is approved. */
@@ -70,6 +73,12 @@ async function mix(seed: number): Promise<Set<string>> {
   const addCost = (bookingId: string | null, kobo: number) => {
     if (bookingId === null) groupCosts += kobo;
     else costs.set(bookingId, costs.get(bookingId)! + kobo);
+  };
+
+  /** A stay in this state. When there is none, any stay, for which the button must then be refused. */
+  const pickStay = (status: string) => {
+    const those = db.prepare("SELECT id FROM bookings WHERE status = ? ORDER BY id").pluck().all(status) as string[];
+    return pick(those.length > 0 ? those : bookings);
   };
 
   const press: Record<Button, () => void> = {
@@ -107,21 +116,65 @@ async function mix(seed: number): Promise<Set<string>> {
       const bookingId = pick(bookings);
       const kind = pick(["cancelled", "no show"]);
       const { quote } = read("reservations.endQuote", { bookingId, kind });
+      if (quote === null) return;
       const lines = [...new Set([...billsOf(bookingId), groupBill])].flatMap((id) => billOf(id).lines)
         .filter((line) => line.charge === "posted" && line.bookingId === bookingId);
-      // Nobody cancels a stay that has begun.
-      if (quote === null || lines.some(({ kind }) => kind === "room")) return;
       const { keptKobo, billedKobo } = quote;
       const { owedBackKobo } = run(kind === "cancelled" ? "reservations.cancelBooking" : "reservations.markNoShow", { bookingId, reason: "Not coming", keptKobo, billedKobo });
       assert.deepEqual([owedBackKobo, show(bookingId).ending.owedBackKobo], [quote.owedBackKobo, quote.owedBackKobo], "what was told is what is on the bill");
       costs.set(bookingId, withVat(lines) + keptKobo + billedKobo);
     },
-    post() {
-      const bookingId = pick(bookings);
-      const { arrival, status, nightList } = show(bookingId);
-      if (status !== "confirmed" || nightList[0].charge === "posted") return;
-      // The first night by itself, and then the other.
-      for (const n of [0, 1]) postStay(bookingId, addNights(arrival, n), addNights(arrival, n + 1));
+    arrive() {
+      const bookingId = pickStay("confirmed");
+      const { guestName } = show(bookingId);
+      const room = pick(read("frontOffice.roomsFor", { bookingId }).items.filter(({ isReady }: any) => isReady) as { number: string }[])?.number;
+      const input = arriving(bookingId, { room, guest: { name: guestName, phone: "0803 555 2233" }, lowerRoomReason: "Agreed" });
+      run("frontOffice.checkIn", input);
+      costs.set(bookingId, input.totalKobo);
+      paid += sum(input.payments.map(({ amountKobo }: { amountKobo: number }) => amountKobo));
+    },
+    changeRoom() {
+      const bookingId = pickStay("in house");
+      const room = pick(Object.keys(roomIds));
+      const totalKobo = priceIn(bookingId, room);
+      moveTo(bookingId, room);
+      costs.set(bookingId, totalKobo);
+    },
+    extend() {
+      const bookingId = pickStay("in house");
+      const nights = 1 + below(2);
+      const quote = quoteOf("extendQuote", bookingId, { nights });
+      if (!quote) return;
+      extend(bookingId, nights);
+      addCost(bookingId, quote.addedKobo);
+      assert.equal(quote.totalKobo, costs.get(bookingId));
+    },
+    leaveEarly() {
+      const bookingId = pickStay("in house");
+      const quote = quoteOf("earlyQuote", bookingId);
+      if (!quote) return;
+      leaveEarly(bookingId);
+      addCost(bookingId, quote.feeKobo - quote.offKobo);
+      assert.equal(quote.totalKobo, costs.get(bookingId));
+    },
+    checkOut() {
+      const bookingId = pickStay("in house");
+      const [folioId] = billsOf(bookingId);
+      const { dueKobo } = billOf(folioId!);
+      if (dueKobo > 0 && below(3) > 0) {
+        run("finance.takePayment", { folioId, payments: [{ amountKobo: dueKobo, method: "cash" }], dueKobo });
+        paid += dueKobo;
+      }
+      const { owedBackKobo } = checkOut(bookingId, pick([undefined, "The road was flooded"]));
+      assert.ok(owedBackKobo >= -dueKobo, "nobody leaves with less than they had");
+    },
+    chargeLate() {
+      const bookingId = pickStay("departed");
+      run("finance.postLateCharge", { folioId: billsOf(bookingId)[0], category: "Minibar", description: "Water", unitKobo: 1_000, totalKobo: VAT(1_000) });
+      addCost(bookingId, VAT(1_000));
+    },
+    nextDay() {
+      at(++day, "10:00");
     },
     discount() {
       const folioId = pick(allBills());
@@ -227,11 +280,11 @@ async function mix(seed: number): Promise<Set<string>> {
 /** The tests are in a few files, so that they run side by side. */
 export function testMixes(...seeds: readonly number[]): void {
   const done = new Set<string>();
-  test.each(seeds)("random charges, payments, moves, late fees, corrections and group bills always balance, mix %i", async (seed) => {
+  test.each(seeds)("random stays, charges, payments, moves, late fees, corrections and group bills always balance, mix %i", async (seed) => {
     for (const outcome of await mix(seed)) done.add(outcome);
   });
   test("the mixes pressed every button with success", () => {
-    for (const name of Object.keys(BUTTONS)) assert.ok(done.has(`${name} done`), [...done].join());
+    assert.deepEqual(Object.keys(BUTTONS).filter((name) => !done.has(`${name} done`)), []);
     assert.ok(done.has("decide too late"));
   });
 }

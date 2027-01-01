@@ -1,13 +1,14 @@
 import { z } from "zod";
 import { command } from "../command.ts";
 import { Email, Phone, TaxNumber } from "../contact.ts";
-import { Id } from "../property/fields.ts";
+import { Id, Night } from "../property/fields.ts";
 import { PAGE, pageOf, read } from "../read.ts";
 import { BOOKING_SCREENS } from "../reservations/fields.ts";
+import { secret } from "../secret.ts";
 
 const Text = z.string().trim().max(200).default("");
 
-/** What the desk writes down about a guest. ID numbers come with check-in, once they can be encrypted (section 9.4). */
+/** What the desk writes down about a guest. */
 export const GuestContact = z.strictObject({
   name: z.string().trim().min(1, "Enter the guest's name.").max(120),
   phone: Phone,
@@ -19,6 +20,19 @@ export const GuestContact = z.strictObject({
   companyTin: TaxNumber,
 }).refine(({ phone, email }) => phone !== "" || email !== "", { path: ["phone"], message: "Enter a phone number or an email." });
 export type GuestContact = z.output<typeof GuestContact>;
+
+const ID_TYPES = ["International Passport", "NIN", "National ID", "Driver's Licence", "Voter's Card"] as const;
+/** These do not run out. */
+const NO_EXPIRY: readonly string[] = ["NIN", "Voter's Card"];
+
+/** The ID that the desk checks at check-in. Its number is kept encrypted, and is never in a log. */
+export const IdCard = z.strictObject({
+  type: z.enum(ID_TYPES),
+  number: secret(z.string().trim().min(4, "Enter the ID number.").max(40)),
+  expiresOn: Night.nullable().default(null),
+  isSeen: z.literal(true, "Tick that you have seen the ID."),
+}).refine(({ type, expiresOn }) => expiresOn !== null || NO_EXPIRY.includes(type), { path: ["expiresOn"], message: "Add the date the ID expires." });
+export type IdCard = z.output<typeof IdCard>;
 
 export const TIERS = ["", "Gold", "Platinum"] as const;
 
@@ -66,6 +80,15 @@ export const mergeGuests = command({
   refusals: { NO_SUCH_GUEST: 404 },
 });
 
+/** The number of the ID that the guest last showed. The audit log says who looked. */
+export const showIdNumber = command({
+  name: "guests.showIdNumber",
+  screens: ["check-in", "guest-profiles"],
+  input: z.strictObject({ guestId: Id }),
+  result: z.object({ number: secret(z.string()) }),
+  refusals: { NO_SUCH_GUEST: 404, NO_ID: 404 },
+});
+
 /** By name, phone, email or number. Everyone, when the text is empty. */
 export const guests = read({
   name: "guests.guests",
@@ -88,6 +111,8 @@ export const guest = read({
       name: z.string(), phone: z.string(), email: z.string(), nationality: z.string(), address: z.string(),
       company: z.string(), companyAddress: z.string(), companyTin: z.string(),
       tier: z.enum(TIERS), isVip: z.boolean(), allergy: z.string(),
+      /** Shown at the last check-in. guests.showIdNumber gives the whole number. */
+      idCard: z.object({ type: z.string(), lastFour: z.string(), expiresOn: z.string().nullable(), seenAt: z.int() }).nullable(),
       notes: z.array(z.object({ text: z.string(), by: z.string(), at: z.int() })),
       bookings: z.array(z.object({ id: z.string(), number: z.string(), status: z.string(), arrival: z.string(), departure: z.string() })),
     }).nullable(),

@@ -6558,7 +6558,7 @@
             }
           },
           "409": {
-            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED",
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, GUEST_INSIDE",
             "content": {
               "application/json": {
                 "schema": {
@@ -11572,6 +11572,2069 @@
         }
       }
     },
+    "/v1/commands/frontOffice.checkIn": {
+      "post": {
+        "operationId": "frontOffice.checkIn",
+        "description": "For whoever can open: check-in.",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "description": "A new random value for each press. The same value again gives the first answer.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-hms-epoch",
+            "in": "header",
+            "required": true,
+            "description": "From setup/start, or the part before the colon in the id of the last live event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "bookingId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "version": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "guest": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 120
+                      },
+                      "phone": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 80
+                      },
+                      "email": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 80
+                      },
+                      "nationality": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "address": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "company": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "companyAddress": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "companyTin": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 80
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "adults": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50
+                  },
+                  "children": {
+                    "default": 0,
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 50
+                  },
+                  "roomId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "idCard": {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "International Passport",
+                          "NIN",
+                          "National ID",
+                          "Driver's Licence",
+                          "Voter's Card"
+                        ]
+                      },
+                      "number": {
+                        "type": "string",
+                        "minLength": 4,
+                        "maxLength": 40
+                      },
+                      "expiresOn": {
+                        "default": null,
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "isSeen": {
+                        "type": "boolean",
+                        "const": true
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "number",
+                      "isSeen"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "payments": {
+                    "default": [],
+                    "maxItems": 5,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "amountKobo": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 1000000000000
+                        },
+                        "method": {
+                          "type": "string",
+                          "enum": [
+                            "cash",
+                            "card",
+                            "transfer"
+                          ]
+                        },
+                        "reference": {
+                          "default": "",
+                          "type": "string",
+                          "maxLength": 60
+                        }
+                      },
+                      "required": [
+                        "amountKobo",
+                        "method"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "keys": {
+                    "default": {},
+                    "type": "object",
+                    "properties": {
+                      "cards": {
+                        "default": 1,
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 4
+                      },
+                      "code": {
+                        "default": true,
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "lowerRoomReason": {
+                    "default": "",
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "totalKobo": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "bookingId",
+                  "version",
+                  "guest",
+                  "adults",
+                  "roomId",
+                  "idCard",
+                  "totalKobo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done and saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "receiptId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "receiptNumber": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "version",
+                    "receiptId",
+                    "receiptNumber"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST, INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED, MUST_CHANGE_PASSWORD, WRONG_ORIGIN, HTTPS_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NO_SUCH_BOOKING, NO_SUCH_ROOM, NO_SUCH_ROOM_TYPE, NO_SUCH_GUEST",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, NOT_IN_HOUSE, CHANGED, NO_ROOM_LEFT, ROOM_TAKEN, ROOM_CLOSED, NO_SINGLE_ROOM, ROOM_OCCUPIED, ROOM_NOT_CLEAN, PRICE_CHANGED, OVER_CREDIT_LIMIT, NOT_ARRIVING, OTHER_NAME, DEPOSIT_DUE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "NO_NIGHTS_LEFT, NOT_ONE_ROOM, IN_THE_PAST, TOO_FAR_AHEAD, ID_EXPIRED, TOO_MANY_GUESTS, TOO_MUCH, NOT_DUE, REASON_NEEDED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUSY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/commands/frontOffice.walkIn": {
+      "post": {
+        "operationId": "frontOffice.walkIn",
+        "description": "For whoever can open: walk-in.",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "description": "A new random value for each press. The same value again gives the first answer.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-hms-epoch",
+            "in": "header",
+            "required": true,
+            "description": "From setup/start, or the part before the colon in the id of the last live event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "adults": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50
+                  },
+                  "children": {
+                    "default": 0,
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 50
+                  },
+                  "requests": {
+                    "default": "",
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "guestId": {
+                    "default": null,
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "guest": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 120
+                      },
+                      "phone": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 80
+                      },
+                      "email": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 80
+                      },
+                      "nationality": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "address": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "company": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "companyAddress": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "companyTin": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 80
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "isVip": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "roomTypeId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "ratePlanId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "nights": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 365
+                  },
+                  "extras": {
+                    "default": [],
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "totalKobo": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "roomId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "idCard": {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "International Passport",
+                          "NIN",
+                          "National ID",
+                          "Driver's Licence",
+                          "Voter's Card"
+                        ]
+                      },
+                      "number": {
+                        "type": "string",
+                        "minLength": 4,
+                        "maxLength": 40
+                      },
+                      "expiresOn": {
+                        "default": null,
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "isSeen": {
+                        "type": "boolean",
+                        "const": true
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "number",
+                      "isSeen"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "payments": {
+                    "default": [],
+                    "maxItems": 5,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "amountKobo": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 1000000000000
+                        },
+                        "method": {
+                          "type": "string",
+                          "enum": [
+                            "cash",
+                            "card",
+                            "transfer"
+                          ]
+                        },
+                        "reference": {
+                          "default": "",
+                          "type": "string",
+                          "maxLength": 60
+                        }
+                      },
+                      "required": [
+                        "amountKobo",
+                        "method"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "keys": {
+                    "default": {},
+                    "type": "object",
+                    "properties": {
+                      "cards": {
+                        "default": 1,
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 4
+                      },
+                      "code": {
+                        "default": true,
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "adults",
+                  "guest",
+                  "roomTypeId",
+                  "ratePlanId",
+                  "nights",
+                  "totalKobo",
+                  "roomId",
+                  "idCard"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done and saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "receiptId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "receiptNumber": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "bookingId": {
+                      "type": "string"
+                    },
+                    "number": {
+                      "type": "string"
+                    },
+                    "guestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "version",
+                    "receiptId",
+                    "receiptNumber",
+                    "bookingId",
+                    "number",
+                    "guestId"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST, INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED, MUST_CHANGE_PASSWORD, WRONG_ORIGIN, HTTPS_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NO_SUCH_ROOM, NO_SUCH_ROOM_TYPE, NO_SUCH_GUEST, NO_SUCH_EXTRA",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, NO_ROOM_LEFT, ROOM_TAKEN, ROOM_CLOSED, NO_SINGLE_ROOM, NOT_FOR_SALE, NOT_SET_UP, OTHER_NAME, PRICE_CHANGED, ROOM_OCCUPIED, ROOM_NOT_CLEAN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "NO_NIGHTS_LEFT, NOT_ONE_ROOM, IN_THE_PAST, TOO_FAR_AHEAD, WRONG_ROOM_TYPE, ROOM_FOR_EACH_NIGHT, TOO_MANY_GUESTS, DEPOSIT_TOO_HIGH, ID_EXPIRED, TOO_MUCH",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUSY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/commands/frontOffice.checkOut": {
+      "post": {
+        "operationId": "frontOffice.checkOut",
+        "description": "For whoever can open: check-out, departures.",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "description": "A new random value for each press. The same value again gives the first answer.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-hms-epoch",
+            "in": "header",
+            "required": true,
+            "description": "From setup/start, or the part before the colon in the id of the last live event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "bookingId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "overdueReason": {
+                    "default": "",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "const": ""
+                      },
+                      {
+                        "type": "string",
+                        "minLength": 3,
+                        "maxLength": 200
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "bookingId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done and saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "owedBackKobo": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "owedBackKobo"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST, INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED, MUST_CHANGE_PASSWORD, WRONG_ORIGIN, HTTPS_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NO_SUCH_BOOKING",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, NOT_IN_HOUSE, EARLY, OVERDUE, OWED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUSY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/commands/frontOffice.leaveEarly": {
+      "post": {
+        "operationId": "frontOffice.leaveEarly",
+        "description": "For whoever can open: check-out, in-house-guests.",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "description": "A new random value for each press. The same value again gives the first answer.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-hms-epoch",
+            "in": "header",
+            "required": true,
+            "description": "From setup/start, or the part before the colon in the id of the last live event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "bookingId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "version": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 200
+                  },
+                  "totalKobo": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "bookingId",
+                  "version",
+                  "reason",
+                  "totalKobo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done and saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "version"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST, INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED, MUST_CHANGE_PASSWORD, WRONG_ORIGIN, HTTPS_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NO_SUCH_BOOKING",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, NOT_IN_HOUSE, CHANGED, NOT_EARLY, PRICE_CHANGED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUSY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/commands/frontOffice.extendStay": {
+      "post": {
+        "operationId": "frontOffice.extendStay",
+        "description": "For whoever can open: check-out, in-house-guests.",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "description": "A new random value for each press. The same value again gives the first answer.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-hms-epoch",
+            "in": "header",
+            "required": true,
+            "description": "From setup/start, or the part before the colon in the id of the last live event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "bookingId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "version": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "nights": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 30
+                  },
+                  "roomId": {
+                    "default": null,
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "totalKobo": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "bookingId",
+                  "version",
+                  "nights",
+                  "totalKobo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done and saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "version"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST, INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED, MUST_CHANGE_PASSWORD, WRONG_ORIGIN, HTTPS_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NO_SUCH_BOOKING, NO_SUCH_ROOM, NO_SUCH_ROOM_TYPE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, NOT_IN_HOUSE, CHANGED, NO_ROOM_LEFT, ROOM_TAKEN, ROOM_CLOSED, NO_SINGLE_ROOM, PRICE_CHANGED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "NO_NIGHTS_LEFT, NOT_ONE_ROOM, IN_THE_PAST, TOO_FAR_AHEAD",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUSY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/commands/frontOffice.moveRoom": {
+      "post": {
+        "operationId": "frontOffice.moveRoom",
+        "description": "For whoever can open: in-house-guests, room-assignment.",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "description": "A new random value for each press. The same value again gives the first answer.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-hms-epoch",
+            "in": "header",
+            "required": true,
+            "description": "From setup/start, or the part before the colon in the id of the last live event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "bookingId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "version": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "roomId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 200
+                  },
+                  "totalKobo": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "bookingId",
+                  "version",
+                  "roomId",
+                  "reason",
+                  "totalKobo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done and saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "version"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST, INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED, MUST_CHANGE_PASSWORD, WRONG_ORIGIN, HTTPS_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NO_SUCH_BOOKING, NO_SUCH_ROOM, NO_SUCH_ROOM_TYPE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, NOT_IN_HOUSE, CHANGED, NO_ROOM_LEFT, ROOM_TAKEN, ROOM_CLOSED, NO_SINGLE_ROOM, ROOM_OCCUPIED, ROOM_NOT_CLEAN, OVER_CREDIT_LIMIT, PRICE_CHANGED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "NO_NIGHTS_LEFT, NOT_ONE_ROOM, IN_THE_PAST, TOO_FAR_AHEAD, SAME_ROOM, TOO_MANY_GUESTS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUSY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/commands/frontOffice.setLateCheckout": {
+      "post": {
+        "operationId": "frontOffice.setLateCheckout",
+        "description": "For whoever can open: departures, check-out, in-house-guests.",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "description": "A new random value for each press. The same value again gives the first answer.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-hms-epoch",
+            "in": "header",
+            "required": true,
+            "description": "From setup/start, or the part before the colon in the id of the last live event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "bookingId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "version": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "leavesBy": {
+                    "type": "string",
+                    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                  }
+                },
+                "required": [
+                  "bookingId",
+                  "version",
+                  "leavesBy"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done and saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "version"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST, INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED, MUST_CHANGE_PASSWORD, WRONG_ORIGIN, HTTPS_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NO_SUCH_BOOKING",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, NOT_IN_HOUSE, CHANGED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "TOO_SOON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUSY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/commands/frontOffice.addStayNote": {
+      "post": {
+        "operationId": "frontOffice.addStayNote",
+        "description": "For whoever can open: arrivals, check-in, check-out, in-house-guests, departures.",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "description": "A new random value for each press. The same value again gives the first answer.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-hms-epoch",
+            "in": "header",
+            "required": true,
+            "description": "From setup/start, or the part before the colon in the id of the last live event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "bookingId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "bookingId",
+                  "text"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done and saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST, INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED, MUST_CHANGE_PASSWORD, WRONG_ORIGIN, HTTPS_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NO_SUCH_BOOKING",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUSY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/commands/security.showCode": {
+      "post": {
+        "operationId": "security.showCode",
+        "description": "For whoever can open: check-in, walk-in, check-out, in-house-guests.",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "description": "A new random value for each press. The same value again gives the first answer.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-hms-epoch",
+            "in": "header",
+            "required": true,
+            "description": "From setup/start, or the part before the colon in the id of the last live event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "keyId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                },
+                "required": [
+                  "keyId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done and saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST, INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED, MUST_CHANGE_PASSWORD, WRONG_ORIGIN, HTTPS_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NO_SUCH_KEY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, KEY_ENDED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUSY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/commands/housekeeping.setCleaning": {
+      "post": {
+        "operationId": "housekeeping.setCleaning",
+        "description": "For whoever can open: hk-board, hk-inspection.",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "description": "A new random value for each press. The same value again gives the first answer.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-hms-epoch",
+            "in": "header",
+            "required": true,
+            "description": "From setup/start, or the part before the colon in the id of the last live event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "roomId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "dirty",
+                      "cleaning",
+                      "clean",
+                      "inspected"
+                    ]
+                  }
+                },
+                "required": [
+                  "roomId",
+                  "state"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done and saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST, INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED, MUST_CHANGE_PASSWORD, WRONG_ORIGIN, HTTPS_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NO_SUCH_ROOM",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUSY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/commands/finance.postCharge": {
       "post": {
         "operationId": "finance.postCharge",
@@ -11723,7 +13786,200 @@
             }
           },
           "409": {
-            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, NOT_OPEN, OVER_CREDIT_LIMIT, PRICE_CHANGED",
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, OVER_CREDIT_LIMIT, PRICE_CHANGED, NOT_OPEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUSY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/commands/finance.postLateCharge": {
+      "post": {
+        "operationId": "finance.postLateCharge",
+        "description": "For whoever can open: folio, finance-folio.",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "description": "A new random value for each press. The same value again gives the first answer.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-hms-epoch",
+            "in": "header",
+            "required": true,
+            "description": "From setup/start, or the part before the colon in the id of the last live event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "folioId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "category": {
+                    "type": "string",
+                    "enum": [
+                      "Room",
+                      "Restaurant",
+                      "Bar",
+                      "Laundry",
+                      "Minibar",
+                      "Telephone",
+                      "Transport",
+                      "Hall",
+                      "Extras",
+                      "Other"
+                    ]
+                  },
+                  "description": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "quantity": {
+                    "default": 1,
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10000
+                  },
+                  "unitKobo": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 10000000000
+                  },
+                  "totalKobo": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "folioId",
+                  "category",
+                  "description",
+                  "unitKobo",
+                  "totalKobo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done and saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "entryId": {
+                      "type": "string"
+                    },
+                    "dueKobo": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "entryId",
+                    "dueKobo"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST, INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED, MUST_CHANGE_PASSWORD, WRONG_ORIGIN, HTTPS_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NO_SUCH_BILL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED, OVER_CREDIT_LIMIT, PRICE_CHANGED, NOT_DEPARTED",
             "content": {
               "application/json": {
                 "schema": {
@@ -14889,6 +17145,153 @@
         }
       }
     },
+    "/v1/commands/guests.showIdNumber": {
+      "post": {
+        "operationId": "guests.showIdNumber",
+        "description": "For whoever can open: check-in, guest-profiles.",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "description": "A new random value for each press. The same value again gives the first answer.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-hms-epoch",
+            "in": "header",
+            "required": true,
+            "description": "From setup/start, or the part before the colon in the id of the last live event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "guestId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                },
+                "required": [
+                  "guestId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done and saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "number": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "number"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST, INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED, MUST_CHANGE_PASSWORD, WRONG_ORIGIN, HTTPS_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NO_SUCH_GUEST, NO_ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "KEY_REUSED, ALREADY_DONE, SERVER_RESTORED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUSY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/setup/start": {
       "get": {
         "operationId": "setup.start",
@@ -16983,6 +19386,42 @@
                               ]
                             }
                           },
+                          "roomId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "checkedInAt": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "checkedOutAt": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "leavesBy": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "adults": {
                             "type": "integer",
                             "minimum": -9007199254740991,
@@ -17042,6 +19481,10 @@
                           "departure",
                           "nights",
                           "rooms",
+                          "roomId",
+                          "checkedInAt",
+                          "checkedOutAt",
+                          "leavesBy",
                           "adults",
                           "children",
                           "source",
@@ -17215,6 +19658,42 @@
                                   "until"
                                 ]
                               }
+                            },
+                            "roomId": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "checkedInAt": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "checkedOutAt": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "leavesBy": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             },
                             "adults": {
                               "type": "integer",
@@ -17427,6 +19906,30 @@
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
                             },
+                            "notes": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "text": {
+                                    "type": "string"
+                                  },
+                                  "by": {
+                                    "type": "string"
+                                  },
+                                  "at": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "text",
+                                  "by",
+                                  "at"
+                                ]
+                              }
+                            },
                             "ending": {
                               "anyOf": [
                                 {
@@ -17494,6 +19997,10 @@
                             "departure",
                             "nights",
                             "rooms",
+                            "roomId",
+                            "checkedInAt",
+                            "checkedOutAt",
+                            "leavesBy",
                             "adults",
                             "children",
                             "source",
@@ -17508,6 +20015,7 @@
                             "bills",
                             "payments",
                             "depositDueKobo",
+                            "notes",
                             "ending"
                           ]
                         },
@@ -17672,6 +20180,42 @@
                               ]
                             }
                           },
+                          "roomId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "checkedInAt": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "checkedOutAt": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "leavesBy": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "adults": {
                             "type": "integer",
                             "minimum": -9007199254740991,
@@ -17731,6 +20275,10 @@
                           "departure",
                           "nights",
                           "rooms",
+                          "roomId",
+                          "checkedInAt",
+                          "checkedOutAt",
+                          "leavesBy",
                           "adults",
                           "children",
                           "source",
@@ -17912,6 +20460,42 @@
                                   ]
                                 }
                               },
+                              "roomId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "checkedInAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "checkedOutAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "leavesBy": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
                               "adults": {
                                 "type": "integer",
                                 "minimum": -9007199254740991,
@@ -17971,6 +20555,10 @@
                               "departure",
                               "nights",
                               "rooms",
+                              "roomId",
+                              "checkedInAt",
+                              "checkedOutAt",
+                              "leavesBy",
                               "adults",
                               "children",
                               "source",
@@ -18942,6 +21530,42 @@
                                       ]
                                     }
                                   },
+                                  "roomId": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "checkedInAt": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "checkedOutAt": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "leavesBy": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
                                   "adults": {
                                     "type": "integer",
                                     "minimum": -9007199254740991,
@@ -19001,6 +21625,10 @@
                                   "departure",
                                   "nights",
                                   "rooms",
+                                  "roomId",
+                                  "checkedInAt",
+                                  "checkedOutAt",
+                                  "leavesBy",
                                   "adults",
                                   "children",
                                   "source",
@@ -19913,6 +22541,41 @@
                             "allergy": {
                               "type": "string"
                             },
+                            "idCard": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "type": {
+                                      "type": "string"
+                                    },
+                                    "lastFour": {
+                                      "type": "string"
+                                    },
+                                    "expiresOn": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "seenAt": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "type",
+                                    "lastFour",
+                                    "expiresOn",
+                                    "seenAt"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "notes": {
                               "type": "array",
                               "items": {
@@ -19983,6 +22646,7 @@
                             "tier",
                             "isVip",
                             "allergy",
+                            "idCard",
                             "notes",
                             "bookings"
                           ]
@@ -19995,6 +22659,1286 @@
                   },
                   "required": [
                     "guest"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/frontOffice/today": {
+      "get": {
+        "operationId": "frontOffice.today",
+        "description": "For whoever can open: reservation-grid, new-reservation, reservation-search, cancellation, arrivals, departures, in-house-guests, check-in, check-out, walk-in, room-assignment, guest-profiles, folio.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "workingDay": {
+                      "type": "string"
+                    },
+                    "checkOutDay": {
+                      "type": "string"
+                    },
+                    "arrivals": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "number": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "confirmed",
+                              "in house",
+                              "departed",
+                              "cancelled",
+                              "no show"
+                            ]
+                          },
+                          "guestId": {
+                            "type": "string"
+                          },
+                          "guestName": {
+                            "type": "string"
+                          },
+                          "isVip": {
+                            "type": "boolean"
+                          },
+                          "roomTypeId": {
+                            "type": "string"
+                          },
+                          "groupId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "arrival": {
+                            "type": "string"
+                          },
+                          "departure": {
+                            "type": "string"
+                          },
+                          "nights": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "rooms": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "roomId": {
+                                  "type": "string"
+                                },
+                                "number": {
+                                  "type": "string"
+                                },
+                                "from": {
+                                  "type": "string"
+                                },
+                                "until": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "roomId",
+                                "number",
+                                "from",
+                                "until"
+                              ]
+                            }
+                          },
+                          "roomId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "checkedInAt": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "checkedOutAt": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "leavesBy": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "adults": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "children": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "source": {
+                            "type": "string",
+                            "enum": [
+                              "Phone",
+                              "Walk-in",
+                              "Email",
+                              "Online",
+                              "OTA",
+                              "Corporate",
+                              "Direct",
+                              "Referral"
+                            ]
+                          },
+                          "eta": {
+                            "type": "string"
+                          },
+                          "requests": {
+                            "type": "string"
+                          },
+                          "totalKobo": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "paidKobo": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "dueKobo": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "number",
+                          "version",
+                          "status",
+                          "guestId",
+                          "guestName",
+                          "isVip",
+                          "roomTypeId",
+                          "groupId",
+                          "arrival",
+                          "departure",
+                          "nights",
+                          "rooms",
+                          "roomId",
+                          "checkedInAt",
+                          "checkedOutAt",
+                          "leavesBy",
+                          "adults",
+                          "children",
+                          "source",
+                          "eta",
+                          "requests",
+                          "totalKobo",
+                          "paidKobo",
+                          "dueKobo"
+                        ]
+                      }
+                    },
+                    "inHouse": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "number": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "confirmed",
+                              "in house",
+                              "departed",
+                              "cancelled",
+                              "no show"
+                            ]
+                          },
+                          "guestId": {
+                            "type": "string"
+                          },
+                          "guestName": {
+                            "type": "string"
+                          },
+                          "isVip": {
+                            "type": "boolean"
+                          },
+                          "roomTypeId": {
+                            "type": "string"
+                          },
+                          "groupId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "arrival": {
+                            "type": "string"
+                          },
+                          "departure": {
+                            "type": "string"
+                          },
+                          "nights": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "rooms": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "roomId": {
+                                  "type": "string"
+                                },
+                                "number": {
+                                  "type": "string"
+                                },
+                                "from": {
+                                  "type": "string"
+                                },
+                                "until": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "roomId",
+                                "number",
+                                "from",
+                                "until"
+                              ]
+                            }
+                          },
+                          "roomId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "checkedInAt": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "checkedOutAt": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "leavesBy": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "adults": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "children": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "source": {
+                            "type": "string",
+                            "enum": [
+                              "Phone",
+                              "Walk-in",
+                              "Email",
+                              "Online",
+                              "OTA",
+                              "Corporate",
+                              "Direct",
+                              "Referral"
+                            ]
+                          },
+                          "eta": {
+                            "type": "string"
+                          },
+                          "requests": {
+                            "type": "string"
+                          },
+                          "totalKobo": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "paidKobo": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "dueKobo": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "number",
+                          "version",
+                          "status",
+                          "guestId",
+                          "guestName",
+                          "isVip",
+                          "roomTypeId",
+                          "groupId",
+                          "arrival",
+                          "departure",
+                          "nights",
+                          "rooms",
+                          "roomId",
+                          "checkedInAt",
+                          "checkedOutAt",
+                          "leavesBy",
+                          "adults",
+                          "children",
+                          "source",
+                          "eta",
+                          "requests",
+                          "totalKobo",
+                          "paidKobo",
+                          "dueKobo"
+                        ]
+                      }
+                    },
+                    "departed": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "number": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "confirmed",
+                              "in house",
+                              "departed",
+                              "cancelled",
+                              "no show"
+                            ]
+                          },
+                          "guestId": {
+                            "type": "string"
+                          },
+                          "guestName": {
+                            "type": "string"
+                          },
+                          "isVip": {
+                            "type": "boolean"
+                          },
+                          "roomTypeId": {
+                            "type": "string"
+                          },
+                          "groupId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "arrival": {
+                            "type": "string"
+                          },
+                          "departure": {
+                            "type": "string"
+                          },
+                          "nights": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "rooms": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "roomId": {
+                                  "type": "string"
+                                },
+                                "number": {
+                                  "type": "string"
+                                },
+                                "from": {
+                                  "type": "string"
+                                },
+                                "until": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "roomId",
+                                "number",
+                                "from",
+                                "until"
+                              ]
+                            }
+                          },
+                          "roomId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "checkedInAt": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "checkedOutAt": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "leavesBy": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "adults": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "children": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "source": {
+                            "type": "string",
+                            "enum": [
+                              "Phone",
+                              "Walk-in",
+                              "Email",
+                              "Online",
+                              "OTA",
+                              "Corporate",
+                              "Direct",
+                              "Referral"
+                            ]
+                          },
+                          "eta": {
+                            "type": "string"
+                          },
+                          "requests": {
+                            "type": "string"
+                          },
+                          "totalKobo": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "paidKobo": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "dueKobo": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "number",
+                          "version",
+                          "status",
+                          "guestId",
+                          "guestName",
+                          "isVip",
+                          "roomTypeId",
+                          "groupId",
+                          "arrival",
+                          "departure",
+                          "nights",
+                          "rooms",
+                          "roomId",
+                          "checkedInAt",
+                          "checkedOutAt",
+                          "leavesBy",
+                          "adults",
+                          "children",
+                          "source",
+                          "eta",
+                          "requests",
+                          "totalKobo",
+                          "paidKobo",
+                          "dueKobo"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "workingDay",
+                    "checkOutDay",
+                    "arrivals",
+                    "inHouse",
+                    "departed"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/frontOffice/rooms": {
+      "get": {
+        "operationId": "frontOffice.rooms",
+        "description": "For whoever can open: reservation-grid, new-reservation, reservation-search, cancellation, arrivals, departures, in-house-guests, check-in, check-out, walk-in, room-assignment, guest-profiles, folio, dashboard-mgmt, availability-board, hk-board, hk-inspection, work-orders.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "roomId": {
+                            "type": "string"
+                          },
+                          "number": {
+                            "type": "string"
+                          },
+                          "roomTypeId": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "occupied",
+                              "closed",
+                              "arriving",
+                              "inspected",
+                              "clean",
+                              "cleaning",
+                              "dirty"
+                            ]
+                          },
+                          "cleaning": {
+                            "type": "string",
+                            "enum": [
+                              "dirty",
+                              "cleaning",
+                              "clean",
+                              "inspected"
+                            ]
+                          },
+                          "bookingId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "roomId",
+                          "number",
+                          "roomTypeId",
+                          "state",
+                          "cleaning",
+                          "bookingId"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/frontOffice/roomsFor": {
+      "get": {
+        "operationId": "frontOffice.roomsFor",
+        "description": "For whoever can open: check-in, in-house-guests, room-assignment.",
+        "parameters": [
+          {
+            "name": "bookingId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "roomId": {
+                            "type": "string"
+                          },
+                          "number": {
+                            "type": "string"
+                          },
+                          "roomTypeId": {
+                            "type": "string"
+                          },
+                          "cleaning": {
+                            "type": "string",
+                            "enum": [
+                              "dirty",
+                              "cleaning",
+                              "clean",
+                              "inspected"
+                            ]
+                          },
+                          "isReady": {
+                            "type": "boolean"
+                          },
+                          "totalKobo": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "roomId",
+                          "number",
+                          "roomTypeId",
+                          "cleaning",
+                          "isReady",
+                          "totalKobo"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/frontOffice/extendQuote": {
+      "get": {
+        "operationId": "frontOffice.extendQuote",
+        "description": "For whoever can open: check-out, in-house-guests.",
+        "parameters": [
+          {
+            "name": "bookingId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "nights",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 30
+            }
+          },
+          {
+            "name": "roomId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": null,
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "quote": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "departure": {
+                              "type": "string"
+                            },
+                            "rateKobo": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "addedKobo": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "totalKobo": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "departure",
+                            "rateKobo",
+                            "addedKobo",
+                            "totalKobo"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "quote"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/frontOffice/earlyQuote": {
+      "get": {
+        "operationId": "frontOffice.earlyQuote",
+        "description": "For whoever can open: check-out, in-house-guests.",
+        "parameters": [
+          {
+            "name": "bookingId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "quote": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "unusedNights": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "offKobo": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "feeKobo": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "feePaidBy": {
+                              "type": "string"
+                            },
+                            "totalKobo": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "unusedNights",
+                            "offKobo",
+                            "feeKobo",
+                            "feePaidBy",
+                            "totalKobo"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "quote"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_INPUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD, NOT_ALLOWED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/security/keys": {
+      "get": {
+        "operationId": "security.keys",
+        "description": "For whoever can open: check-in, walk-in, check-out, in-house-guests, key-card, pin-management.",
+        "parameters": [
+          {
+            "name": "bookingId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "roomId": {
+                            "type": "string"
+                          },
+                          "roomNumber": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "card",
+                              "code"
+                            ]
+                          },
+                          "validUntil": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "endedAt": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "madeAt": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "by": {
+                            "type": "string"
+                          },
+                          "lock": {
+                            "type": "string",
+                            "enum": [
+                              "working",
+                              "offline",
+                              "failed",
+                              "done"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "roomId",
+                          "roomNumber",
+                          "kind",
+                          "validUntil",
+                          "endedAt",
+                          "madeAt",
+                          "by",
+                          "lock"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
                   ]
                 }
               }

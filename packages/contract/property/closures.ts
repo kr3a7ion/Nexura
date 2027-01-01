@@ -46,7 +46,10 @@ export const closeRoom = command({
     closureId: z.string(),
     hits: Hits,
   }),
-  refusals: { NO_SUCH_ROOM: 404, IN_THE_PAST: 422, TOO_FAR_AHEAD: 422, WRONG_ORDER: 422 },
+  refusals: {
+    NO_SUCH_ROOM: 404, IN_THE_PAST: 422, TOO_FAR_AHEAD: 422, WRONG_ORDER: 422,
+    /** The guest in it also has the first of these nights, or should have left already. Move them or check them out first, or close it from the day they leave. */ GUEST_INSIDE: 409,
+  },
 });
 
 export const reopenRoom = command({

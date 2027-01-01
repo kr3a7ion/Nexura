@@ -68,6 +68,10 @@ const removeRoom = handle(contract.removeRoom, ({ roomId }, context) => {
     { number: string; roomTypeId: string } | undefined;
   if (!room) throw refuse("NO_SUCH_ROOM", "There is no such room.");
   const { number, roomTypeId } = room;
+  // Also a guest who should have left, and has no night here any more.
+  if (db.prepare("SELECT 1 FROM bookings WHERE room_id = ? AND status = 'in house'").get(roomId)) {
+    throw refuse("IN_USE", `Someone is still in room ${number}. Check them out or move them first.`);
+  }
   const today = workingDay(db, now);
   const booked = db.prepare("SELECT min(night) FROM room_nights WHERE room_id = ? AND occupies = 1 AND night >= ?").pluck().get(roomId, today) as string | null;
   if (booked) throw refuse("IN_USE", `Room ${number} is booked on ${sayNight(booked)}. Move that guest to another room first.`);

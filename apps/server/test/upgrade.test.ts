@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { pino } from "pino";
-import { test } from "vitest";
+import { onTestFinished, test, vi } from "vitest";
+import { timeOn } from "../src/kernel/businessDate.ts";
 import { openDatabase } from "../src/kernel/db.ts";
+import { openHotelKey } from "../src/kernel/hotelKey.ts";
 import { runMigrations } from "../src/kernel/migrate.ts";
 import { addNights } from "../src/kernel/nights.ts";
 import { billMoney } from "../src/modules/finance/public.ts";
@@ -64,11 +66,12 @@ test("the tables for bookings arrive in a hotel with rooms, prices and closed ro
     INSERT INTO extras VALUES (0, 'Breakfast', 450000, 'night');`);
   closeRoom(db, { roomId: "201", from: TODAY, until: null, reason: "Broken window" }, { personId: "p", now: 0, today: TODAY });
   const tables = db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT IN ('schema_migrations', 'room_nights')").pluck().all() as string[];
-  const kept = () => tables.map((table) => [table, db.prepare(`SELECT * FROM "${table}"`).all()]);
+  const kept = () => tables.map((table) => db.prepare(`SELECT * FROM "${table}"`).all() as object[]);
   const before = kept();
 
   migrate();
-  assert.deepEqual(kept(), before);
+  kept().forEach((rows, i) => assert.deepEqual(rows.map((row, j) => ({ ...row, ...before[i]![j] })), rows, `${tables[i]}: what was there is unchanged`));
+  assert.deepEqual(kept().map(({ length }) => length), before.map(({ length }) => length));
   assert.deepEqual(db.pragma("foreign_key_check"), []);
   hold(contextOf(db), { bookingId: "A", roomTypeId: "Standard", nights: [{ night: TODAY, rateKobo: 1, roomId: "101" }] });
   assert.deepEqual(countNights(db, TODAY, 1).map(({ roomTypeId, free }) => [roomTypeId, free]), [["Standard", 1], ["Deluxe", 0]]);
@@ -227,5 +230,48 @@ test("discounts, voids and refunds arrive in a hotel with moved, paid and invoic
   assert.deepEqual(approve("o"), { status: "approved", note: "" });
   assert.deepEqual(read("finance.bill", { folioId: "fa" }).bill.refunds.map(({ method, amountKobo }: any) => [method, amountKobo]), [["cash", 150_000], ["card", 300_000]]);
   assert.throws(() => db.prepare("DELETE FROM folio_entries").run(), /only added to/);
+  db.close();
+});
+
+test("check-in arrives in a hotel with guests who have paid, waiting requests and an open day", () => {
+  const { db, migrate } = openOlder("0008");
+  addRooms(db, { Standard: ["101", "102"] });
+  addBookings(db, ["A", "B"]);
+  closeRoom(db, { roomId: "102", from: TODAY, until: null, reason: "No water" });
+  const next = addNights(TODAY, 1);
+  db.exec(`
+    UPDATE hotel SET business_date = '${TODAY}', set_up_at = 5;
+    UPDATE counters SET last = 1 WHERE name = 'receipt';
+    UPDATE bookings SET arrival = '${TODAY}', departure = '${next}';
+    INSERT INTO room_type_prices VALUES ('Standard', '2000-01-01', 1000000);
+    INSERT INTO folios (id, number, booking_id, created_at) VALUES ('fa', 'FO-A', 'A', 7), ('fb', 'FO-B', 'B', 7);
+    INSERT INTO room_nights (booking_id, night, room_type_id, room_id, rate_kobo, occupies, charge) VALUES ('A', '${TODAY}', 'Standard', '101', 1000000, 1, 'planned'), ('B', '${TODAY}', 'Standard', NULL, 1000000, 0, 'dropped');
+    INSERT INTO booking_extras VALUES ('A', 0, 'Breakfast', 450000, 'night', NULL, 'planned');
+    INSERT INTO documents VALUES ('r', 'receipt', 1, 'RCT-00001', 'fa', 1075000, '{}', '${TODAY}', 7, 'test');
+    INSERT INTO payments VALUES ('p1', 1075000, 'cash', '', '${TODAY}', 7, 'test', 'r');
+    INSERT INTO payment_allocations (id, payment_id, folio_id, amount_kobo, created_at, created_by) VALUES ('a1', 'p1', 'fa', 1075000, 7, 'test');
+    INSERT INTO approvals (id, number, kind, command, input, subject, department, folio_id, amount_kobo, detail, reason, asked_at, asked_by)
+      VALUES ('q', 'AP-1', 'Refund', 'finance.askRefund', '{}', 'fa', 'Front Desk', 'fa', 1, '', '', 7, 'test');`);
+  const tables = db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name <> 'schema_migrations'").pluck().all() as string[];
+  const kept = () => tables.map((table) => db.prepare(`SELECT * FROM "${table}"`).all() as object[]);
+  const before = kept();
+
+  migrate();
+  kept().forEach((rows, i) => assert.deepEqual(rows.map((row, j) => ({ ...row, ...before[i]![j] })), rows, `${tables[i]}: what was there is unchanged`));
+  assert.deepEqual(kept().map(({ length }) => length), before.map(({ length }) => length));
+  assert.deepEqual(db.pragma("foreign_key_check"), []);
+  openHotelKey(db, tempDir());
+  vi.useFakeTimers({ toFake: ["Date"], now: timeOn(TODAY, "15:00") });
+  onTestFinished(() => { vi.useRealTimers(); });
+  const { run, read } = atDesk(db, "test");
+  const total = Math.round(1_000_000 * 1.075) + Math.round(450_000 * 1.075);
+  run("frontOffice.checkIn", {
+    bookingId: "A", version: 1, guest: { name: "Test", phone: "0803 123 4567" }, adults: 1, roomId: "101", totalKobo: total,
+    idCard: { type: "NIN", number: "70123456789", isSeen: true }, payments: [{ amountKobo: total - 1_075_000, method: "cash" }],
+  });
+  vi.setSystemTime(timeOn(next, "05:00"));
+  assert.deepEqual(run("frontOffice.checkOut", { bookingId: "A" }), { owedBackKobo: 0 });
+  assert.equal(read("finance.bill", { folioId: "fa" }).bill.totalKobo, total);
+  assert.deepEqual(read("frontOffice.rooms", {}).items.map(({ number, state }: any) => [number, state]), [["101", "dirty"], ["102", "closed"]]);
   db.close();
 });

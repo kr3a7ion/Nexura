@@ -11,8 +11,8 @@ import { vatOn } from "../../kernel/tax.ts";
 import { answer } from "../../runner/reader.ts";
 import { billMoney, extrasOn, findFolio, foliosOf, groupFolioOf, payerNameOf, payerOf, paymentsOn, quoteRate, type Folio } from "../finance/public.ts";
 import { nameKey, phonePart } from "../guests/public.ts";
-import { readHotel } from "../settings/public.ts";
 import { findBooking, summariesOf, summaryOf } from "./bookings.ts";
+import { depositDue } from "./deposit.ts";
 import { endingFee, owedBack } from "./endings.ts";
 import { findGroup, quoteInGroup, stillHeld, summaryOfGroup } from "./groups.ts";
 import { listOf } from "./waitlist.ts";
@@ -56,9 +56,6 @@ const booking = answer(contract.booking, ({ bookingId }, { db }) => {
   if (!found) return { booking: null };
   const summary = summaryOf(db, found);
   const nightList = found.nights.map(({ night, roomId, rateKobo, charge }) => ({ night, roomId, rateKobo, vatKobo: vatOn(db, rateKobo, night), charge }));
-  const { depositNights } = readHotel(db).bookingPolicy;
-  const deposit = addKobo(...nightList.slice(0, depositNights).flatMap(({ rateKobo, vatKobo }, i) => (
-    found.nights[i]!.billFolioId === null ? [rateKobo, vatKobo] : [])));
   const bills = billsOf(db, bookingId);
   const ending = db.prepare(`
     SELECT e.reason, e.fee_kobo AS feeKobo, e.kept_kobo AS keptKobo, e.billed_kobo AS billedKobo, s.name AS "by", e.ended_at AS at
@@ -72,7 +69,10 @@ const booking = answer(contract.booking, ({ bookingId }, { db }) => {
       extras: extrasOn(db, { bookingId }, ["planned", "posted", "dropped"]).map(({ description, amountKobo, vatKobo }) => ({ name: description, priceKobo: amountKobo, vatKobo })),
       bills,
       payments: paymentsOn(db, bills[0]!.folioId),
-      depositDueKobo: Math.max(0, deposit - bills[0]!.paidKobo),
+      depositDueKobo: depositDue(db, found),
+      notes: db.prepare(`
+        SELECT n.text, s.name AS "by", n.created_at AS at FROM booking_notes n JOIN staff s ON s.id = n.created_by
+        WHERE n.booking_id = ? ORDER BY n.id DESC`).all(bookingId) as { text: string; by: string; at: number }[],
       ending: ending ? { ...ending, owedBackKobo: owedBack(db, bookingId) } : null,
     },
   };

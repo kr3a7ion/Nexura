@@ -1,9 +1,11 @@
 import { approve, askAgain, decline, setApprovers } from "./approvals/approvals.ts";
 import type { Command } from "./command.ts";
 import { changeAccount, openAccount } from "./finance/accounts.ts";
-import { billCompany, issueInvoice, moveCharges, postCharge, takePayment } from "./finance/bills.ts";
+import { billCompany, issueInvoice, moveCharges, postCharge, postLateCharge, takePayment } from "./finance/bills.ts";
 import { askRefund, giveDiscount, markRefundPaid, voidCharge } from "./finance/corrections.ts";
-import { addGuest, addGuestNote, mergeGuests, updateGuest } from "./guests/guests.ts";
+import { addStayNote, checkIn, checkOut, extendStay, leaveEarly, moveRoom, setLateCheckout, walkIn } from "./frontOffice/stays.ts";
+import { addGuest, addGuestNote, mergeGuests, showIdNumber, updateGuest } from "./guests/guests.ts";
+import { setCleaning } from "./housekeeping/cleaning.ts";
 import { registerDevice, removeDevice } from "./it/devices.ts";
 import {
   blockScreen, createUser, markLeft, removeNewUser, resetPassword, setLevel, setRole, unlockUsername,
@@ -23,6 +25,7 @@ import { cancelGroup, changeGroup, changeGroupRooms, holdGroup, pickUpGroupRoom,
 import {
   addToWaitlist, bookFromWaitlist, changeWaitlistEntry, endOffer, moveOnWaitlist, noteWaitlistCall, offerRoom, removeFromWaitlist,
 } from "./reservations/waitlist.ts";
+import { showCode } from "./security/keys.ts";
 import { setBookingPolicy, setExtras, setHotelDetails } from "./settings/hotel.ts";
 import { setHotelName } from "./settings/setHotelName.ts";
 import { createOwner, finish, setBusinessDate, setDepartments, setRooms } from "./setup/setup.ts";
@@ -41,8 +44,9 @@ export const commands: readonly Command[] = [
   createBooking, changeBooking, changeDates, changeRate, assignRoom, swapRooms, cancelBooking, markNoShow,
   holdGroup, changeGroup, changeGroupRooms, pickUpGroupRoom, releaseGroup, cancelGroup,
   addToWaitlist, changeWaitlistEntry, moveOnWaitlist, noteWaitlistCall, removeFromWaitlist, offerRoom, endOffer, bookFromWaitlist,
-  postCharge, takePayment, moveCharges, billCompany, issueInvoice, openAccount, changeAccount,
+  checkIn, walkIn, checkOut, leaveEarly, extendStay, moveRoom, setLateCheckout, addStayNote, showCode, setCleaning,
+  postCharge, postLateCharge, takePayment, moveCharges, billCompany, issueInvoice, openAccount, changeAccount,
   giveDiscount, voidCharge, askRefund, markRefundPaid,
   approve, decline, askAgain, setApprovers,
-  addGuest, updateGuest, addGuestNote, mergeGuests,
+  addGuest, updateGuest, addGuestNote, mergeGuests, showIdNumber,
 ];

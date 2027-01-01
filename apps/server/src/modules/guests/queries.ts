@@ -1,6 +1,7 @@
 import * as contract from "@hms/contract/guests/guests";
 import type { BOOKING_STATUSES } from "@hms/contract/reservations/fields";
 import { answer } from "../../runner/reader.ts";
+import { idCardOf } from "./idCards.ts";
 import { findGuest, nameKey, phonePart } from "./guests.ts";
 
 const guests = answer(contract.guests, ({ text, limit, after }, { db }) => {
@@ -27,6 +28,7 @@ const guest = answer(contract.guest, ({ guestId }, { db }) => {
     guest: {
       id: guestId,
       ...found,
+      idCard: idCardOf(db, guestId),
       notes: db.prepare(`
         SELECT n.text, s.name AS "by", n.created_at AS at FROM guest_notes n JOIN staff s ON s.id = n.created_by
         WHERE n.guest_id = ? ORDER BY n.id DESC`).all(guestId) as { text: string; by: string; at: number }[],

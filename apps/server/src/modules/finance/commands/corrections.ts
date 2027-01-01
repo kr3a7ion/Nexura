@@ -1,13 +1,15 @@
 import * as contract from "@hms/contract/finance/corrections";
 import { addKobo, formatNaira, type Kobo } from "@hms/contract/money";
 import type { BillLine } from "@hms/contract/finance/bills";
-import { businessDate } from "../../../kernel/businessDate.ts";
+import { businessDate, checkOutDay } from "../../../kernel/businessDate.ts";
 import type { Db } from "../../../kernel/db.ts";
+import { owedNights } from "../../../kernel/roomNights.ts";
 import { handle } from "../../../runner/handler.ts";
 import { approvable, type Doing } from "../../approvals/public.ts";
 import { mustBeWithinCredit } from "../accounts.ts";
 import { linesOf } from "../bill.ts";
 import { addDiscount, mustNotBeBelowZero, staysOn, takenOffGroup, takenOffStay, voidLine, withVat } from "../corrections.ts";
+import { postNights } from "../entries.ts";
 import { findFolio, foliosOf, getFolio, isOpen, mustBeOpen } from "../folios.ts";
 import { returnUnspent } from "../payments.ts";
 import { findRefund } from "../refunds.ts";
@@ -29,11 +31,19 @@ export const giveDiscount = approvable(contract.giveDiscount, {
   carryOut({ folioId, amountKobo, reason }, context, approvalId) {
     const folio = getFolio(context, folioId);
     mustBeOpen(context, folio);
+    postOwed(context, folio.bookingId);
     addDiscount(context, folio, amountKobo, reason, approvalId);
     mustNotBeBelowZero(context, folio);
     returnTo(context, folio.bookingId);
   },
 });
+
+/** A guest about to check out may get a discount on nights that no day's close has put on the bill yet. */
+function postOwed(context: Doing, bookingId: string | null): void {
+  const { db, now } = context;
+  if (!db.prepare("SELECT 1 FROM bookings WHERE id = ? AND status = 'in house'").get(bookingId)) return;
+  postNights(context, bookingId!, owedNights(db, bookingId!, checkOutDay(db, now)));
+}
 
 /** A guest's money that a lower bill of a group or company no longer needs is the guest's again. */
 function returnTo(context: Doing, bookingId: string | null): void {

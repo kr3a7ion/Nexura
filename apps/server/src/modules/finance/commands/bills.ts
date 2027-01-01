@@ -1,28 +1,42 @@
 import * as contract from "@hms/contract/finance/bills";
 import { addKobo, formatNaira, mulKobo } from "@hms/contract/money";
+import type { z } from "zod";
 import { businessDate } from "../../../kernel/businessDate.ts";
 import { vatOn } from "../../../kernel/tax.ts";
-import { handle } from "../../../runner/handler.ts";
+import { handle, type Context } from "../../../runner/handler.ts";
 import { mustBeWithinCredit } from "../accounts.ts";
 import { billMoney } from "../bill.ts";
 import { addEntry } from "../entries.ts";
-import { getFolio, isOpen, mustBeOpen } from "../folios.ts";
+import { getFolio, isOpen, mustBeOpen, type Folio } from "../folios.ts";
 import { invoiceFolio, toInvoice } from "../invoices.ts";
 import { takePayment as take } from "../payments.ts";
 
-const postCharge = handle(contract.postCharge, ({ folioId, category, description, quantity, unitKobo, totalKobo: told }, context) => {
+function charge(context: Context<Omit<typeof contract.postCharge.refusals, "NO_SUCH_BILL" | "NOT_OPEN">>, folio: Folio, input: z.output<typeof contract.postCharge.input>) {
   const { db, refuse } = context;
-  const folio = getFolio(context, folioId);
-  mustBeOpen(context, folio);
+  const { category, description, quantity, unitKobo } = input;
   const amountKobo = mulKobo(unitKobo, quantity);
   const vatKobo = vatOn(db, amountKobo, businessDate(db)!);
   const totalKobo = addKobo(amountKobo, vatKobo);
-  if (totalKobo !== told) {
+  if (totalKobo !== input.totalKobo) {
     throw refuse("PRICE_CHANGED", `With VAT this comes to ${formatNaira(totalKobo)}. Tell the guest first.`, { details: { totalKobo } });
   }
-  const entryId = addEntry(context, folioId, { kind: "charge", category, description, bookingId: folio.bookingId, night: null, quantity, amountKobo, vatKobo });
+  const entryId = addEntry(context, folio.id, { kind: "charge", category, description, bookingId: folio.bookingId, night: null, quantity, amountKobo, vatKobo });
   if (folio.accountId !== null) mustBeWithinCredit(context, folio.accountId, totalKobo);
-  return { entryId, dueKobo: billMoney(db, { folioId }).dueKobo };
+  return { entryId, dueKobo: billMoney(db, { folioId: folio.id }).dueKobo };
+}
+
+const postCharge = handle(contract.postCharge, (input, context) => {
+  const folio = getFolio(context, input.folioId);
+  mustBeOpen(context, folio);
+  return charge(context, folio, input);
+});
+
+const postLateCharge = handle(contract.postLateCharge, (input, context) => {
+  const folio = getFolio(context, input.folioId);
+  if (!context.db.prepare("SELECT 1 FROM bookings WHERE id = ? AND status = 'departed'").get(folio.bookingId)) {
+    throw context.refuse("NOT_DEPARTED", `The guest of bill ${folio.number} has not checked out. Post an ordinary charge.`);
+  }
+  return charge(context, folio, { ...input, description: `${input.description}, after check-out` });
 });
 
 const takePayment = handle(contract.takePayment, ({ folioId, payments, dueKobo: told }, context) => {
@@ -53,4 +67,4 @@ const issueInvoice = handle(contract.issueInvoice, ({ folioId, totalKobo: told }
   return { invoiceId: id, invoiceNumber: number };
 });
 
-export const billHandlers = [postCharge, takePayment, issueInvoice];
+export const billHandlers = [postCharge, postLateCharge, takePayment, issueInvoice];

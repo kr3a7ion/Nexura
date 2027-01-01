@@ -2,7 +2,7 @@
 export { findAccount, mustBeWithinCredit } from "./accounts.ts";
 export { billMoney, extrasOn, moneyOfStays, postedMoney } from "./bill.ts";
 export { quoteRate, setRate } from "./corrections.ts";
-export { addFee, postExtras, postNights } from "./entries.ts";
+export { addEarlyFee, addFee, postExtras, postNights } from "./entries.ts";
 export { findFolio, foliosOf, getFolio, groupFolioOf, mustBeOpen, openFolio, payerNameOf, payerOf, type Folio } from "./folios.ts";
 export { moveLines } from "./moves.ts";
 export { paymentsOn, returnUnspent, takePayment, unspentElsewhere } from "./payments.ts";

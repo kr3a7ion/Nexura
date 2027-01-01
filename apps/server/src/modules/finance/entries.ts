@@ -49,11 +49,16 @@ export function addFee(context: Writing, folioId: string, bookingId: string, kin
   addEntry(context, folioId, { kind, category: "", description, bookingId, night: null, quantity: 1, amountKobo: subKobo(withVatKobo, vatKobo), vatKobo });
 }
 
+/** The price is before VAT, as the price of a night is. */
+export function addEarlyFee(context: Writing, folioId: string, bookingId: string, price: Pick<Entry, "amountKobo" | "vatKobo">): void {
+  addEntry(context, folioId, { ...price, kind: "charge", category: "Extras", description: "Fee for leaving early", bookingId, night: null, quantity: 1 });
+}
+
 const postAgreed = (context: Writing, agreed: readonly Agreed[]) => {
   for (const { folioId, ...line } of agreed) addEntry(context, folioId, { ...line, category: "" });
 };
 
-/** Charges these nights of a booking, each to the bill it was agreed for. For check-out and the close of the day (Part 8). */
+/** Charges these nights of a booking, each to the bill it was agreed for. For check-out and the close of the day. */
 export function postNights(context: Writing, bookingId: string, nights: readonly string[]): void {
   const { db } = context;
   const isOnABill = db.prepare(`
@@ -67,7 +72,7 @@ export function postNights(context: Writing, bookingId: string, nights: readonly
   postAgreed(context, agreed);
 }
 
-/** Charges what was ordered with the booking. For check-in (Part 8). */
+/** Charges what was ordered with the booking. For check-in. */
 export function postExtras(context: Writing, bookingId: string): void {
   const agreed = extrasOn(context.db, { bookingId });
   context.db.prepare("UPDATE booking_extras SET charge = 'posted' WHERE booking_id = ? AND charge = 'planned'").run(bookingId);

@@ -4,6 +4,8 @@ import { TOPICS } from "@hms/contract/live";
 import type { Read } from "@hms/contract/read";
 import { reads } from "@hms/contract/reads";
 import { tidy } from "./jobs/tidy.ts";
+import type { Lock } from "./adapters/locks/lock.ts";
+import { createPretendLock } from "./adapters/locks/pretendLock.ts";
 import type { JobHandlers } from "./jobs/worker.ts";
 import type { Db } from "./kernel/db.ts";
 import { approvalHandlers } from "./modules/approvals/commands/approvals.ts";
@@ -12,8 +14,13 @@ import { companyHandlers } from "./modules/finance/commands/accounts.ts";
 import { billHandlers } from "./modules/finance/commands/bills.ts";
 import { correctionHandlers, giveDiscount, voidCharge } from "./modules/finance/commands/corrections.ts";
 import { financeReaders } from "./modules/finance/queries.ts";
+import { arrivingHandlers } from "./modules/frontOffice/commands/arriving.ts";
+import { leavingHandlers } from "./modules/frontOffice/commands/leaving.ts";
+import { stayingHandlers } from "./modules/frontOffice/commands/staying.ts";
+import { frontOfficeReaders } from "./modules/frontOffice/queries.ts";
 import { guestHandlers } from "./modules/guests/commands/guests.ts";
 import { guestReaders } from "./modules/guests/queries.ts";
+import { cleaningHandlers } from "./modules/housekeeping/commands/cleaning.ts";
 import { deviceHandlers, deviceReaders } from "./modules/it/devices.ts";
 import { createAccess } from "./modules/people/access.ts";
 import { accountHandlers } from "./modules/people/commands/accounts.ts";
@@ -38,6 +45,9 @@ import { mergeGuests } from "./modules/reservations/commands/mergeGuests.ts";
 import { waitlistHandlers } from "./modules/reservations/commands/waitlist.ts";
 import { endHolds } from "./modules/reservations/endHolds.ts";
 import { reservationReaders } from "./modules/reservations/queries.ts";
+import { keyHandlers } from "./modules/security/commands/keys.ts";
+import { keyReaders } from "./modules/security/queries.ts";
+import { tellLock } from "./modules/security/tellLock.ts";
 import { hotelHandlers } from "./modules/settings/commands/hotel.ts";
 import { setHotelName } from "./modules/settings/commands/setHotelName.ts";
 import { settingsReaders } from "./modules/settings/queries.ts";
@@ -58,8 +68,8 @@ export interface Parts {
   heartbeatMs: number;
 }
 
-/** `passwords` and `wait` are given only by tests, which would otherwise be slow. */
-export function createParts(passwords: Passwords = createPasswords(), wait: Wait = reallyWait): Parts {
+/** All three are given only by tests: passwords and waits would otherwise be slow, and a lock must be able to fail. */
+export function createParts(passwords: Passwords = createPasswords(), wait: Wait = reallyWait, lock: Lock = createPretendLock()): Parts {
   const prove = createProve(passwords, wait);
   return {
     access: createAccess,
@@ -80,6 +90,11 @@ export function createParts(passwords: Passwords = createPasswords(), wait: Wait
       ...bookingHandlers,
       ...endingHandlers,
       ...groupHandlers,
+      ...arrivingHandlers,
+      ...stayingHandlers,
+      ...leavingHandlers,
+      ...keyHandlers,
+      ...cleaningHandlers,
       ...billingHandlers,
       ...billHandlers,
       ...companyHandlers,
@@ -92,9 +107,9 @@ export function createParts(passwords: Passwords = createPasswords(), wait: Wait
       mergeGuests,
     ],
     reads,
-    readers: [...setupReaders, ...peopleReaders, ...deviceReaders, ...settingsReaders, ...propertyReaders, ...reservationReaders, ...guestReaders, ...financeReaders, ...approvalReaders],
+    readers: [...setupReaders, ...peopleReaders, ...deviceReaders, ...settingsReaders, ...propertyReaders, ...reservationReaders, ...frontOfficeReaders, ...keyReaders, ...guestReaders, ...financeReaders, ...approvalReaders],
     topics: TOPICS,
-    jobs: { tidy, extendClosures, endHolds },
+    jobs: { tidy, extendClosures, endHolds, tellLock: tellLock(lock) },
     heartbeatMs: 15_000,
   };
 }

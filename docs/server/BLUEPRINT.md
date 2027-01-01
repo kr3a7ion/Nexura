@@ -432,21 +432,21 @@ For every check-out and early leaving case, W means the check-out day (4.4). So 
 | Booking with a room | The same, with `room_id` set. The index guards it. |
 | Assign a room | Set `room_id` and `room_type_id` on rows from W. |
 | **Swap two bookings' rooms** | First set `room_id` empty on both bookings' rows from W. Then set the new rooms. Updating one directly is refused by the index (tested). |
-| Move during a stay | Rows from W change `room_id` and `room_type_id`. Earlier rows keep the old room. Rate unchanged, as today. |
+| Move during a stay | Rows from W change `room_id` and `room_type_id`. Earlier rows keep the old room. In a dearer type each of these nights costs at least that type's own price; in a cheaper one the rate stays. |
 | Move after sleeping, same day as departure | No rows change; there is no row for tonight. Refused with "extend first". |
-| Extend, or lengthen a booking | Insert rows from D for the new nights. Where the booking already has a `dropped` row for a night, revive that row (`planned`, `occupies` true, today's rate); a second row for the same night is not possible. If this room is taken, the answer lists rooms that are free; choosing one is a move from D. For a booking with no room, one room must be free for the nights it has and the new ones together. |
+| Extend, or lengthen a booking | Insert rows from D for the new nights. Where the booking already has a `dropped` row for a night, revive that row (`planned`, `occupies` true); a second row for the same night is not possible. If this room is taken, the answer lists rooms that are free; choosing one is a move from D. For a booking with no room, one room must be free for the nights it has and the new ones together. Before arrival an added night has today's price. A guest in the house pays the price of their last night, and no night rule stops them, as in the front end. **Whether it should be today's price waits for Gideon** (section 13); the choice is one line, `rateOfAddedNight`. Extending into a dearer type costs at least that type's price. |
 | Check-out on the due day | Post any `planned` row before W. Before 06:00, the night just slept is still being sold, so its row also becomes `occupies` false. After that no row is left for tonight, and the room was already on sale. |
 | **Day use, or leaving on the day of arrival** (before midnight) | Tonight's row: `posted`, `occupies` false. Any later rows: `dropped`, `occupies` false, with the early leaving fee. Tonight is on sale again, and a second guest's row for the same room is accepted (tested). |
 | Leave early, after at least one night | Post any `planned` row before W, and free the night just slept if it is still being sold. Rows from W: `dropped`, `occupies` false. Add the early leaving fee (5.3). |
 | Late check-out | No row changes; it is a time and perhaps a charge on the booking. The room is on sale for tonight, but no one can be checked into it until the guest is out. |
-| Guest overstays | Still in house on D with no row. Shown as "still in room". Closing D is blocked until they check out or extend. If tonight was sold, the extension is refused and the desk moves one of the two. |
+| Guest overstays | Still in house on D with no row. Shown as "still in room". `checkOut` refuses with the number of nights since the departure (`OVERDUE`). The desk extends, and the nights count from the old departure; or it gives a reason, which is saved on the booking and in the audit log, and those nights are not charged. Closing D is blocked until they check out or extend. **`closeDay` never adds a night of its own**: a night gets its row only from `extendStay`, one row for each booking and night, so it is never charged twice, and the block means none is missed without a reason. If tonight was sold, the extension is refused and the desk moves one of the two. |
 | Turnover, same day | The old guest's last row is D−1 and the new guest's first is D, so they never clash. Check-in needs the room empty and clean. |
 | Cancel or no show | Rows from the first unused night: `dropped`, `occupies` false. The fee is an entry, not a night. |
 | Group hold | `group_rooms`: one row per type and night. `held` is the number promised, and `released_at` is empty. No `room_nights`. |
 | Group pick-up | Insert `room_nights` with the booking's `group_id`. `held` does not change. Picked up rises by one and still held falls by one, so the count does not change. When nothing is still held for that type, or the group does not hold it, the pick-up is counted as an ordinary sale. |
 | Group release or cut-off | Set `released_at` on the group's rows, by hand or by the job `endHolds` on the first working day after the cut-off. `held` stays as the record of what was promised. Still held becomes 0, so the rooms not picked up go on sale. The picked-up bookings are not touched. |
 | Offer to a waiting guest | One `waitlist_offers` row, and one `offered_nights` row per night with the room. The room is then taken for everybody else. A booking from the offer, or its end, deletes the nights in the same transaction. |
-| **Close a room** | Insert one `room_closures` row, and one `closed_nights` row per night. A room closed "until fixed" gets nights as far ahead as the hotel takes bookings (365), and a job adds the next ones; reopening deletes the future ones. The job runs every hour and works an hour ahead, so no night is on sale between a new day and its next run. **A room does not open by itself after its last night**: the job keeps it closed until someone reopens it, as the front end does with a job that is late (`UI/mock/roomSignals.ts:275`). Two closures of one room count once. `closeRoom` returns the bookings it hits: those in the room, and on nights when the type is now overbooked also those with no room yet, because one of them will find none. The screens list them as today (`UI/mock/roomSignals.ts:291`). Their rows stay as they are until someone gives another room. Check-in refuses the closed room. A guest already inside must be moved first, or the closure starts after they leave. |
+| **Close a room** | Insert one `room_closures` row, and one `closed_nights` row per night. A room closed "until fixed" gets nights as far ahead as the hotel takes bookings (365), and a job adds the next ones; reopening deletes the future ones. The job runs every hour and works an hour ahead, so no night is on sale between a new day and its next run. **A room does not open by itself after its last night**: the job keeps it closed until someone reopens it, as the front end does with a job that is late (`UI/mock/roomSignals.ts:275`). Two closures of one room count once. `closeRoom` returns the bookings it hits: those in the room, and on nights when the type is now overbooked also those with no room yet, because one of them will find none. The screens list them as today (`UI/mock/roomSignals.ts:291`). Their rows stay as they are until someone gives another room. Check-in refuses the closed room. A guest already inside must be moved first, or the closure starts after they leave. A guest who should have left before today counts as inside, although no night says so; a room is never removed while anyone is in it. |
 
 **When no single room is free for the whole stay.** 301 may be taken on Monday and 302 on Tuesday, while the count says one is free each night. If the booking names no room, the server first looks for one room free on every night. If there is none, it answers `NO_SINGLE_ROOM` with the best split, for example "301 on Tuesday, 302 on Monday". The desk may choose other dates, or accept the split. An accepted split gives each night its room at once, and the stay is marked "Moves on Tuesday". **A booking is never taken silently that cannot be roomed.** Rooms given later to other bookings can still cause this, so the assignment page lists every stay that has no single room left.
 
@@ -557,7 +557,7 @@ GROUP BY y.id ORDER BY y.at - max(x.oldest)
 
 ### 4.12 Audit log
 
-One table that is only added to: who, device, command, record, before and after, business date, time. Each line holds the hash of the line before, so a removed or edited line shows. The server checks the whole chain at each start (about a second for 200,000 lines), writes a fault to the log, and starts anyway. The business date stays empty until Part 8. Fields marked secret are left out and ID numbers are masked. The front end's activity list becomes a view of it. The last hash of each day goes to central, so even someone with the database file cannot quietly rewrite an old day.
+One table that is only added to: who, device, command, record, before and after, business date, time. Each line holds the hash of the line before, so a removed or edited line shows. The server checks the whole chain at each start (about a second for 200,000 lines), writes a fault to the log, and starts anyway. The business date of a line stays empty until Part 8b. Fields marked secret are left out and ID numbers are masked. The front end's activity list becomes a view of it. The last hash of each day goes to central, so even someone with the database file cannot quietly rewrite an old day.
 
 ---
 
@@ -647,11 +647,11 @@ Appendix A gives every front end record file and the table it goes to. Four rule
 - **What is fixed when a booking is made:** the price of each night (`room_nights.rate_kobo`) and of each extra (`booking_extras`), before tax. Later price changes do not touch them. **The tax is not fixed:** each night has the VAT in force on that night (4.3), so a new VAT rate that starts before the stay changes the total. An extra has the VAT of the day of arrival.
 - The price always comes from the rate plan. The front end lets the desk type an agreed price; that is a rate override, which needs an approval, so it comes with Part 7b. The screen sends the total the guest was told, and a different one is refused as `PRICE_CHANGED`. Ending a booking works the same way, with `FEE_CHANGED`.
 - `rooms` in a command is a list: a room and its first night. One entry is one room, more are an agreed split, none is "given later". Before arrival a room must be of the type booked; an upgrade is a move at check-in or later. So two bookings swap rooms only within one type.
-- **Changing dates** is `changeDates`, apart from `changeBooking`, which changes the guests, source, arrival time and requests. Nights that stay keep their price and room; added nights are sold at today's price. The screen sends the new total the guest was told. A stay that gets shorter must still be as long as the shortest stay of its nights; leaving early after check-in is Part 8, and is not refused. The new departure must be after the working day (`IN_THE_PAST`); a guest who is late may still stay less long. A night closed to new bookings does not stop a guest who already has it. The front end has no such action yet.
+- **Changing dates** is `changeDates`, apart from `changeBooking`, which changes the guests, source, arrival time and requests. Nights that stay keep their price and room; added nights are sold at today's price. The screen sends the new total the guest was told. A stay that gets shorter must still be as long as the shortest stay of its nights; leaving early after check-in is another command, and is never refused for this. The new departure must be after the working day (`IN_THE_PAST`); a guest who is late may still stay less long. A night closed to new bookings does not stop a guest who already has it. The front end has no such action yet.
 - **The smallest money records** are `folios` (one for each booking, opened with it), `payments`, `payment_allocations`, and `folio_entries` for a cancellation or no-show fee and its VAT. Part 7a added the rest (below). Until refunds come with Part 7b, the part of a deposit to give back stays on the folio as owed to the guest. A booking's folio has its number: `BK-2801` and `FO-2801`.
 - **The fee** is a share of the first night's price, and that share includes VAT, as in the front end (`UI/mock/cancellation.ts`). `booking_endings` keeps the fee by the hotel's terms, the part that was kept, and the reason. **Moving does not take a fee away.** If the dates change when it is already too late to cancel for free, `bookings.late_rate_kobo` keeps the first night's rate for good. From then on the cancellation percentage always applies, on the higher of that rate and the first night's rate now; a no-show uses the higher rate too. A booking still in its free time gets the deadline of its new date.
 - **Finding a guest again** needs the same name with the same phone, or with the same email when one of the two has no phone, because many guests can book with one agency's email. Or the desk picks the profile, and then the name must be the one on it: a booking never renames a guest. The front end also accepts a name alone when one of the two has no phone; two people can share a name, so the server does not. Two profiles can be joined; the second is then deleted, and its bookings and notes move. Both allergies are kept, and any other detail that differs is written in the note.
-- **ID numbers are not taken yet.** They may only be stored encrypted (section 9), and the key comes with Part 4a. `guest_ids` comes with check-in, in Part 8a. The blacklist mark also waits: no screen sets it.
+- **The ID is taken at check-in** (Part 8a, below), not with the booking. The blacklist mark waits: no screen sets it.
 - **The audit log says which of a guest's details changed, not what they are,** and leaves out a booking's requests. The log can never be cleaned, and a guest may ask to be forgotten (9.4).
 
 **Groups and the waiting list (Part 6b).** How the front end's rules became tables:
@@ -688,8 +688,24 @@ Appendix A gives every front end record file and the table it goes to. Four rule
 - **An agreed price** (`changeRate`) is one rate for every night of the stay, higher or lower, and always needs a yes. The old price holds meanwhile. Nights already charged are answered and charged again. The total told is part of the request, so other dates make it "too late". It does not lower a fee that is due already.
 - **A refund** always needs a yes. At most what was paid above the bill can go back, and only money that was paid on that bill: what a guest paid and a moved charge took along to a group's or company's bill is still the guest's, and goes back from the guest's own bill; and for a guest who has not come, never what the hotel may keep as a late fee. **It leaves the bill when it is approved**, so nobody can spend it or ask for it again; it then waits in `refunds` until it is handed over, once. The money goes back the way it came, the latest payment first, with one refund for each way; card and cash may also go back by bank transfer, but card money never as cash. The front end lets the desk choose any way. Finance pays any refund, the front desk only those of guests in house, and only Finance asks for a company's.
 - The screen asks for the refund after a cancellation (`owedBackKobo`). The front end does it in one step.
-- **Left for later:** write-offs, credit notes and refunds to an account come with Part 12. Checking out must let the desk give a discount on the last night: it posts the night first (Part 8).
-- **Left for Part 8:** nothing posts nights and extras yet. Check-in calls `postExtras`; check-out calls `postNights` with the nights that `endStay` returns; closing the day calls `postNights` too.
+- **Left for later:** write-offs, credit notes and refunds to an account come with Part 12.
+- **When nights and extras are charged:** extras at check-in, and nights at check-out until closing the day does it too (Part 8b). A discount for a guest in the house first charges the nights already slept, so the desk can give one on the last night before check-out.
+
+**The stay (Part 8a).** The code is in `modules/frontOffice`, `security`, `housekeeping` and `guests`:
+
+- **Leaving is two steps, as in the front end.** `leaveEarly` takes off the unused nights, sets the new departure and adds the fee; `checkOut` ends the stay, and refuses while unused nights are left (`EARLY`). The fee goes to whoever would have paid for the first unused night. Leaving on the day of arrival from a stay of one night is an ordinary check-out with no fee.
+- **Nobody may allow a check-out with debt**, because neither the front end nor the PRD names such a person. Until the guest's own bill is paid, or `billCompany` gives it to a company, the answer is `OWED`. What was paid too much stays on the bill as owed back, until a refund is approved.
+- **After check-out** `postCharge` is refused, so nothing is charged by accident. `postLateCharge` is another command, works only then, and adds "after check-out" to the line.
+- **A better room at check-in** costs at least that type's own price for each night; a lower one costs at most its price, and needs a reason, which becomes a note. This holds whoever pays, and a company's credit limit is checked for the difference (`OVER_CREDIT_LIMIT`).
+- **A move after check-in to a dearer type** costs at least that type's own price from tonight on, and the desk must send the new total (`PRICE_CHANGED`). Otherwise checking in to a cheap room and moving would be a discount without a yes. A cheaper type takes nothing off. A free upgrade is the move, then `changeRate` back to the old price, which needs a manager's yes (7b) unless a manager does it; the guest need not wait.
+- **A guest who leaves days late** pays the nights, or the desk gives a reason (4.6, "Guest overstays").
+- **No keys before the deposit** that the hotel's terms ask for (`DEPOSIT_DUE`). A walk-in's payment is not checked: the front end lets the desk decide the amount.
+- **Who is in a room** is `bookings.room_id` with the status "in house", and a unique index allows one such booking for a room. `room_nights` says which room each night is for, so a guest who has not left keeps the next one out although the nights do not clash.
+- **A room can be given when it is clean or inspected** (`room_cleaning`; no row means inspected). Check-out and a move leave the old room dirty. Until Part 13, whoever has the Housekeeping board may set any state. A room with a guest inside can't be closed from tonight on (`GUEST_INSIDE`).
+- **The ID** is written down once for each check-in (`guest_ids`). Its number is encrypted (9.3). Screens show the last four figures; `showIdNumber` gives all of it, and the audit log says who asked.
+- **Money of the guest on a company's or group's bill** that this stay no longer needs goes back to the guest's own bill when they leave early and at check-out. It counts as needed while that bill has anything of this stay to pay.
+- Ordering a late check-out with the booking lets the guest stay until 14:00, and `setLateCheckout` sets any time. What it costs is an ordinary charge.
+- **Not built, because nothing reads them yet:** `notices` and `guest_links`. They come with Part 13.
 
 ---
 
@@ -746,6 +762,32 @@ The setup screens of all departments move to IT. The rules follow the front end'
 
 IT and hotel managers change it, as with all setup. An issued document notes the style's version, so a copy printed next year looks like the first one. The style never changes what the law requires: the hotel's name, tax number, document number, date, VAT and totals are always there.
 
+**Security's roster and outside guards (Part 19b, a plan only)**
+
+The front end has these screens (PRD G20 and G21; `UI/mock/securityRoster.ts`, `securityLog.ts`, `guardCompany.ts`, `guards.ts`, `payables.ts`). Gideon approved them on 31 December 2026.
+
+| Table | Holds |
+|---|---|
+| `roster_places` | Where a person in Security stands on a day: main gate, patrol, control room or supervisor. The shift itself is on the shared roster (`roster_days`). How many people each place needs is a setting. |
+| `cannot_come` | A guard's own word that they can't work a day, the reason, and how it was settled. |
+| `security_log` | One book for every post: when, place, who, the text, and whether the system wrote it. |
+| `guard_companies` | Name, contact, phone, NSCDC licence and contract with their last days, and what its guards may do. The name can be put right; another company is a new row. |
+| `staff` (more columns) | `guard_company_id`, badge, and whether they are the company's supervisor. |
+| `guard_shifts` | One row for each outside guard and shift that has ended: agreed place, and worked, missed or not marked. |
+| `guard_months` | The count sent to Finance for a company and a month. `supplier_bills` refers to it. |
+
+What the server enforces, whatever a screen sends:
+
+1. **An outside guard never holds a master key**, and stands only at places that IT opens to outside guards: the gate and the patrol, and the control room if IT says so. Both are checked when a key is signed out or a place is given, and again when IT closes a place while somebody still has that post.
+2. **They are in no count of the hotel's staff, and have no leave and no pay.** One function gives "the hotel's own staff", and attendance totals, leave and pay all use it.
+3. **The company's supervisor moves only that company's guards**, only while IT allows it, and never their own shifts. They don't say who worked and don't add or stop guards: the hotel's own supervisors do.
+4. **When a guard is stopped, their sign-in closes at once**, in the same transaction: sessions, live streams and the gate tablet's officer. A key they still hold stops working. The shift they are on is written down first, because the company is owed for it. When the company changes, all its guards stop together.
+5. **A month with an unmarked shift can't be sent**, nor one that is not over, nor one twice. After it is sent, its shifts don't change. Finance can't enter the company's bill before the count is there, and enters one bill for each count.
+6. **The security log only adds lines.** The database refuses a change or a removal, as with the audit log. A gate officer reads and writes only the main gate's lines, because others may name a guest or a room. The lines that the system writes at the gate never do.
+7. Nobody works a morning straight after a night, and a place goes only to someone whose post opens it.
+
+A job writes down the shifts that ended, also those that ended while the server was off. Another tells Security of a place with nobody on this shift or the next, and a third tells HR and hotel managers 30 days before a licence or contract ends, each once.
+
 ---
 
 ## 6. API
@@ -774,16 +816,16 @@ IT and hotel managers change it, as with all setup. An issued document notes the
 | Bills | `postCharge, postLateCharge, voidCharge, giveDiscount, moveCharges, billCompany, takePayment (guest, group or company, in one or more parts), askRefund, markRefundPaid, issueInvoice, issueCreditNote` |
 | Finance | `closeDay, confirmClock, openAccount, changeAccount, receiveOnAccount (with tax withheld), writeOff, setAccountCode, exportJournal, recordSupplierBill, paySupplier` |
 | Approvals | `approve, decline, askAgain, setApprovers` |
-| Housekeeping | `assignRooms, startCleaning, finishCleaning, inspectRoom, requestRush, setDnd, recordWelfareCheck, logFoundItem, returnFoundItem` |
-| Guests | `addGuest, updateGuest, addGuestNote, mergeGuests, addRequest, finishRequest, setWakeUp, bookPickup, issueGuestLink, endGuestLink` |
+| Housekeeping | `setCleaning (Part 8a; Part 13 puts the next four in its place), assignRooms, startCleaning, finishCleaning, inspectRoom, requestRush, setDnd, recordWelfareCheck, logFoundItem, returnFoundItem` |
+| Guests | `addGuest, updateGuest, addGuestNote, mergeGuests, showIdNumber, addRequest, finishRequest, setWakeUp, bookPickup, issueGuestLink, endGuestLink` |
 | Maintenance | `reportFault, turnDownFault, createJob, assignJob, acceptJob, startJob, holdJob, resumeJob, completeJob, verifyJob, closeJob, cancelJob, takeParts, returnParts, recordPurchase, saveChecklist, completePpm, openPermit, closePermit, reportIncident, closeIncident, logVendorCall` |
 | Power | `recordDip, receiveDiesel, witnessDelivery, drawFuel, saveGenerator, startGenerator, stopGenerator, readMeter, recordOutage, reconcileMonth` |
 | Stores | `receiveStock, transferStock, adjustStock, requestStock, issueRequest, turnDownRequest, startCount, recordCount, postCount, raiseOrder, receiveOrder, setKeepers` |
 | Restaurant | `openOrder, addLine, changeQuantity, removeLine, sendToKitchen, moveTicket, voidLine, compLine, compBill, payOrder, chargeToRoom, bookTable, seatBooking` |
 | Fleet | `requestVehicle, decideRequest, startTrip, endTrip, issueFuel, saveLicence, reportVehicleFault` |
 | People | `clockIn, clockOut, requestLeave, decideLeave, publishRoster, proposeShift, decideShift, handOver, takeOver` |
-| Security | `issueKeys, addCard, reportLostCard, replaceCode, cancelKey, askUnlock, decideUnlock, clearAlarm, signOutStaffKey, returnStaffKey` |
-| Signature | `setDeskSigning, pairTablet, unpairDevice, askToSign, confirmRead, cancelSigning, submitSignature, declineSigning` |
+| Security | `showCode, issueKeys, addCard, reportLostCard, replaceCode, cancelKey, askUnlock, decideUnlock, clearAlarm, signOutStaffKey, returnStaffKey` |
+| Signature | `setDeskSigning, makePairCode, pairTablet, unpairDevice, askToSign, askAgain, confirmRead, cancelSigning, reportShown, submitSignature, declineSigning` |
 
 The full list is one command for each writing function in `UI/mock/*.ts`. Each part in section 12 finishes its department's list.
 
@@ -885,6 +927,8 @@ Tested in Parts 11 and 23: restore from an old backup, carry on working, then sy
 
 This is the answer to the PRD's open question 1. **Check-in never waits for a lock.** It commits, then a job tells the lock system. The desk sees each key as "Working", "Waiting for the internet" or "Failed".
 
+**How keys work (Part 8a).** `door_keys` has one row for each card or code, with the time it ends and what the lock knows of it. The job `tellLock` looks at the row, not at what it was asked, and goes on until the lock confirms; there is no table of lock jobs beside the ordinary queue. So a late try can't bring an ended key back, and the database refuses that too. A code has six figures from the computer's secure random source, is different from every code that may still open that door, and is encrypted until the lock has confirmed its end; then it is deleted. Reading one is a command, `showCode`, which the audit log keeps. Until posts exist (Part 18b), only who has a Front Office stay screen, and managers, may use it: Security sees that a guest has a code, not the code. Nothing about keys goes to central. Check-out and a move end the keys at once. Every key also has an end time that the lock itself knows, the check-out time on the day of departure, so a door that can't be reached does not stay open. **For Part 18:** a lock that gets an order after we gave up waiting may do it late, and the end time is then the only limit. Until Part 18 the lock is a pretend one, in memory.
+
 What the TTLock documents say:
 
 - A code made by TTLock's service (`keyboardPwd/get`) must be [used within 24 hours of its start](https://euopen.ttlock.com/doc/api/v3/keyboardPwd/get), or 6 hours for a one-time code. A TTLock seller says such codes [need no gateway or Bluetooth to be created](https://help.33lock.com/passcode-types). But the request itself goes to TTLock's cloud.
@@ -945,7 +989,11 @@ HTTPS is not optional: a page on a plain LAN address is [not a "secure context"]
 
 ### 9.3 Secrets
 
-The hotel's keys are random files that only the service's Windows account can read, with a copy opened by the rescue code. The rescue code is not the owner's **reset code**, which gets an owner back in after a forgotten password and is replaced after each use. Only its hash is kept. An owner who never saw the code, or lost it, makes a new one with their password. They are not tied to the hardware, so changing a network card cannot lock a hotel out. No secret is in the repository or logs. TTLock passwords are encrypted in the database.
+The hotel's keys are random files that only the service's Windows account can read, with a copy opened by the rescue code. The rescue code is not the owner's **reset code**, which gets an owner back in after a forgotten password and is replaced after each use. Only its hash is kept. An owner who never saw the code, or lost it, makes a new one with their password. They are not tied to the hardware, so changing a network card cannot lock a hotel out. No secret is in the repository or logs.
+
+The first key is `hotel.key`, in the data folder. It encrypts ID numbers and door codes (AES-256-GCM), so a copy of the database alone shows neither. The server makes it at its first start, and the database keeps a mark of which key it is. **If the key is missing or is another one, the server does not start**: a new key would make every saved number unreadable, and nobody would notice. A file that exists is never replaced, also when it is damaged or the database is an older copy. Until Part 4a there is no copy under the rescue code, and until Part 11 only the folder's own permissions guard it on Windows.
+
+ TTLock passwords are encrypted in the database.
 
 ### 9.4 Guest data and the Nigeria Data Protection Act 2023
 
@@ -1092,11 +1140,29 @@ sequenceDiagram
 - If the tablet has not been heard from for 35 seconds, the desk says so and offers "Sign on this screen" and "Sign on paper". **A tablet or a pad can never stop a check-in.**
 - If the tablet drops off the Wi-Fi, it keeps the strokes in memory and sends them again with the same key.
 
+**What the screens that are built expect.** `UI/mock/signLink.ts` holds every message between a desk and its device, and `signing.ts` the desk's rules. `openLink` in the first is what our live events replace; nothing else on the tablet's page changes. The server gives:
+
+| Message | When, and what the server makes sure of |
+|---|---|
+| **Pair code** | For one desk, by IT or a manager. A new code ends the last. A wrong, used or late one is refused with the reason (`refused`). |
+| **Token** | The answer to the code (`paired`, with the desk's and the hotel's name). Pairing the desk again, or marking the tablet lost or retired on the Devices list, ends the old token: the old tablet hears `unpaired`, and a card open on it is cancelled. |
+| To the tablet: `ask` | A new card: request id, guest's name, and the frozen card. A pad gets no card, since its guest reads on the desk's screen. |
+| To the tablet: `clear`, `saved`, `unpaired` | Nothing to sign; the signature is kept; no longer paired with this desk. |
+| From the tablet: `here` | It is on, which card it shows, and the battery if known. The heartbeat asks for it. If it shows another card than the open one, or none, the server sends the right one again, or `clear`. |
+| From the tablet: `shown`, `signed` | The guest has the card; the guest agreed, with the drawing. |
+
+- **A request** has an id, the desk, the device and the frozen card. It is `sent`, then `reading`, then `signed`. The desk can cancel it until it is signed, a new one takes its place, and it ends by itself after 10 minutes. There is one for each desk; the front end has one in all, because it runs in one browser.
+- **`signed` is safe to receive twice.** The tablet sends it until it hears `saved`. The request's id is the key: the second time changes nothing and gets the same answer, also when the desk has finished with the request. The id stays on the saved signature (`signatures.request_id`, unique). A signature on the desk's own screen has no request and no id.
+- **Which desk a computer is** comes from its registration (`devices`); the front end takes the first desk until then. "Guests sign on" is a setting of that desk. "Tablet" needs a paired tablet, and "signature pad" a test signature first. If the tablet is lost or retired, the desk falls back to its own screen.
+- **The drawing** is one SVG path in a box of 600 by 190, with at least three joined points, and the server checks that it is nothing else. Points with time and pressure come later, and then the path is drawn from them.
+- The card shows the guest's ID number, so the server keeps the frozen card encrypted, like the number itself (9.3).
+- The real link to a Wacom pad stays in Part 10c.
+
 ### 10.6 The evidence record
 
 **A fault to fix first.** Today the registration card is built again from live records whenever it is printed (`UI/mock/papers.ts:116`). If the rate or terms change, the old signature then appears under words the guest never saw. It also shows "Paid so far" and "Left to pay", but the guest signs at step 4 and pays at step 5.
 
-**Decision.** The card is frozen when the guest is asked to sign, and every later print uses the frozen copy. The signed part holds the guest's details, room, nights, nightly rate, agreed total and terms. Payments print below it, marked as added afterwards.
+**Decision.** The card is frozen when the guest is asked to sign, and every later print uses the frozen copy. The signed part holds the guest's details, room, nights, nightly rate, agreed total and terms. Payments print below it, marked as added after signing.
 
 `signed_documents`: the exact text as sent, template version, language, SHA-256 hash. Never edited.
 
@@ -1240,10 +1306,10 @@ Each letter is one pull request, and in Parts 13 to 25 the server and front end 
 | **5. Property and rooms** | S | Types, rooms, rates, tax, closures, `room_nights`, counting; the hotel's details, terms, extras and business date; the rooms step of setup | Every row-change case in 4.6 that needs no group passes. For 500 random hotels with bookings and closures but no groups, the count equals `nightOf`, or is below zero where `nightOf` says 0. |
 | **6. Reservations** | S | (a) `bookings`, and `room_nights` made again with a reference to it; no booking before setup is finished. Bookings with folio and deposit, guests, assignment, swap, cancellation. (b) Groups, group folio, waitlist | (a) 200 desks ask for the last room and exactly one gets it. No booking is taken silently that has no single room. (b) The 500-hotel test runs again with groups. Two waiting guests are never offered the same suite. A room that comes back is offered to the next guest once, also after the server was off. |
 | **7. Bills and approvals** | S | (a) Ledger, tax, payments, receipts, invoices, bill to company or group (creates `accounts`), and the late fee of a group that pays. (b) Discounts, voids, refunds, approvals; an approver decides on their own signed-in screen, never with a password at another desk (PRD A1); **one person must not become two approvers** through an account they made or whose password they reset, so the server compares who created or reset each approver's account | Random mixes always balance. Check-in total equals final total. A failed approval is still recorded as "too late". Nobody approves their own. |
-| **8. Stay and the day** | S | (a) Check in, walk in, check out, move, extend, leave early; room state; a pretend lock. Creates small versions of `notices`, `keys`, `guest_links` and `lock_jobs`, which Parts 13, 18 and 21 complete. (b) **`closeDay`**: move the date, run `extendClosures` in the same transaction (otherwise a room whose closure has run over could be on sale for up to an hour after an early close), post nights, write the day's journal, blockers, hotel day, several missed days; the clock check (4.4) also guards what runs by time: a clock wrongly set ahead would remove saved answers too early and keep rooms closed for years (`extendClosures`: two years ahead turned a closure of 3 nights into 996), and release every group's rooms and empty the waiting list (`endHolds`: 700 days ahead did both). `endHolds` must wait for the clock check too. A clock set back again would leave failed jobs waiting | A simulated week with arrivals, stays, early leavers and two missed days ends with the right bills. At 7 a.m. with yesterday open, today's guests check in and out. A guest leaving at 5 a.m. on the due day pays for the night slept and no fee. The day's journal balances. Killing the server at any step leaves all or nothing. |
+| **8. Stay and the day** | S | (a) Check in, walk in, check out, move, extend, leave early; room state; ID numbers; keys with a pretend lock, which Part 18 replaces. (b) **`closeDay`**: move the date, run `extendClosures` in the same transaction (otherwise a room whose closure has run over could be on sale for up to an hour after an early close), post nights, write the day's journal, blockers, hotel day, several missed days; the clock check (4.4) also guards what runs by time: a clock wrongly set ahead would remove saved answers too early and keep rooms closed for years (`extendClosures`: two years ahead turned a closure of 3 nights into 996), and release every group's rooms and empty the waiting list (`endHolds`: 700 days ahead did both). `endHolds` must wait for the clock check too. A clock set back again would leave failed jobs waiting | A simulated week with arrivals, stays, early leavers and two missed days ends with the right bills. At 7 a.m. with yesterday open, today's guests check in and out. A guest leaving at 5 a.m. on the due day pays for the night slept and no fee. The day's journal balances. Killing the server at any step leaves all or nothing. |
 | **9. Front desk live** | F (a), S (b) | (a) Front Office, Reservations, room board and a plain "Close the day" page: async, then on the server. (b) Load test and fixes | Two browsers sell the last room in Playwright and one is told no. 40 desks: 95% of commands under 100 ms. |
-| **10. Signature** | S (a, c), F (b) | (a) The setting for each desk, pairing, requests, frozen documents, walk-in drafts, signing on this screen and on paper. (b) The `/sign` page and the walk-in signing step, drawn in Figma first, his standing rule for new screens; **Gideon approved the guest signing screens on 31 December 2026**; also the setting on the Devices page. (c) The signature pad: a trial of SigCaptX first, then the adapter, its permission and the test signature | (a, b) Signed with a real pen on the bought tablet. A changed rate makes the signature stale. A card printed a week later matches its hash. A desk changed from one device to another keeps and prints its old signatures. (c) **Signed on a real pad on a Windows desk, with the internet off**, after the card was read on the desk's screen. With the pad unplugged, the guest still checks in. The tablet does not wait for (c). |
-| **11. Windows** | S | (a) Installer, service, disk test, upgrade with way back. (b) Backup and restore | On a clean Windows PC, no typing of commands. **The plug pulled 20 times during use: nothing confirmed is lost.** Restore on a second PC from an old backup with only the rescue code; no invoice number repeats. |
+| **10. Signature** | S (a, c), F (b) | (a) The setting for each desk, which desk a computer is, pairing, requests and their messages (10.5), frozen documents, walk-in drafts, signing on this screen and on paper. (b) **The screens are built** in Nexura-UI (pull request 186): the tablet's page, the desk's side and the setting, with two windows of one browser talking to each other. What is left is to put the live events in the place of `openLink` in `signLink.ts`. (c) The signature pad: a trial of SigCaptX first, then the adapter, its permission and the test signature | (a, b) Signed with a real pen on the bought tablet. A changed rate makes the signature stale. A card printed a week later matches its hash. A desk changed from one device to another keeps and prints its old signatures. (c) **Signed on a real pad on a Windows desk, with the internet off**, after the card was read on the desk's screen. With the pad unplugged, the guest still checks in. The tablet does not wait for (c). |
+| **11. Windows** | S | (a) Installer, service, disk test, upgrade with way back. (b) Backup and restore | On a clean Windows PC, no typing of commands. **The plug pulled 20 times during use: nothing confirmed is lost.** Restore on a second PC from an old backup with only the rescue code; no invoice number repeats. **Still unproven, to test here:** that on Windows only the service's account can read `hotel.key`. CI runs on Windows, but only in its own temporary folder, so it can't show this; the test of the file's rights is skipped there. |
 | **12. Finance** | S (a), F (b) | Accounts, write-offs, withholding, invoices, credit notes, journal, export; screens | The journal balances for a simulated month with deposits, a group and a company. |
 | **13. Housekeeping and guests** | S, F | Assignment, inspection, rush, requests, wake-ups, guest links | The cleaner cannot inspect their own room. Links tried on real phones with mobile data and with Private DNS on. |
 | **14. Stores** | S, F | Movements, transfers, requests, counts, holds, orders, supplier bills | Balances equal the sum of movements after a random year. |
@@ -1251,8 +1317,9 @@ Each letter is one pull request, and in Parts 13 to 25 the server and front end 
 | **16. Maintenance** | S, F | Faults, jobs, targets, parts, closures, planned work, assets, vendors, permits, safety | Parts leave stock at verification, not before. A closed room comes off sale that night only. |
 | **17. Power** | S, F | Diesel, generators, meters, outages | One person cannot sign both sides of a delivery. |
 | **18. Real locks** | S, F | TTLock, prepared codes, cards, door events, unlock, staff keys; a time limit on every job that uses the network, because a call that never ends holds up all later jobs of its kind | Tried on a real lock, online and with the internet cut for three days. |
-| **18b. Gate log** (drawings approved on 31 December 2026) | S, F | Car visits, gate cards, plate search at check-in, questions to the gate, posts in Security, the tablet that writes offline (5.5) | A tablet with no server for a day writes 200 cars, restarts, then sends: each is there once, with both times, also after sending twice and after a restore. A plate with no match reaches the supervisor after 10 minutes, and the guest is checked in meanwhile. **A test signs in as a gate officer, reads everything and listens to the stream during a busy day, and finds no guest's name, room or bill in what the server sent.** Tried on the real tablet. |
-| **19. People and handover** | S, F | Attendance, leave, roster, teams, handover. **To settle first:** the front end's handover still asks for a manager's username and password (`FrontDeskScreens.tsx:581`), which its PRD forbids (A1) | Both people sign; the cash count matches note by note. |
+| **18b. Gate log** (drawings approved on 31 December 2026) | S, F | Car visits, gate cards, plate search at check-in, questions to the gate, posts in Security, the tablet that writes offline (5.5). **Decided here:** whether the security supervisor may read guests' door codes (`showCode`), which no Security account may before | A tablet with no server for a day writes 200 cars, restarts, then sends: each is there once, with both times, also after sending twice and after a restore. A plate with no match reaches the supervisor after 10 minutes, and the guest is checked in meanwhile. **A test signs in as a gate officer, reads everything and listens to the stream during a busy day, and finds no guest's name, room or bill in what the server sent.** Tried on the real tablet. |
+| **19. People and handover** | S, F | Attendance, leave, roster, teams, handover. **Waits for Gideon, so not to be built:** "Enter room" in the Do Not Disturb Log asks for a manager's password at the desk (`FrontDeskScreens.tsx:581`), which the PRD forbids (A1). The change that is drawn but **not yet approved**: a new kind of request, "Room entry", which a manager decides on their own screen and which ends after 30 minutes. If someone is in danger, staff go in first and a manager reviews it after | Both people sign; the cash count matches note by note. |
+| **19b. Security's roster and outside guards** (screens approved on 31 December 2026) | S, F | Places on the roster, the security log, the guard company, its guards, shifts worked, the month's count (5.5). After 18b and 19; the bill itself needs 14 | A guard who was stopped is refused at the next request, and their live stream ends. An outside guard is refused a master key and a place that is not open to them, and is in no staff count. The company's supervisor is refused the hotel's own staff. A month with an unmarked shift is refused. A line in the security log can't be changed, also not by SQL. |
 | **20. Fleet** | S, F | Requests, trips, fuel, licences, service | A trip after check-out becomes a late charge. |
 | **21. Messages and notices** | S, F | Notices, routes, chat, announcements | Nobody is told of their own action. Urgent shows within 2 seconds. |
 | **22. IT and printing** | S, F | Devices (kind, place, given to, last seen, lost), a list of open sessions per person, health, errors, printers | A receipt prints from a desk with the internet off. |
@@ -1310,6 +1377,7 @@ None of these stops the build. Each has a default.
 | Accounts to pay for: central hosting, a domain, an Inno Setup licence, a Windows code-signing certificate | Central runs locally; the installer is for testing only. |
 | A Nigerian lawyer to check sections 9.4 and 10.3 and write the data agreement | The text stays marked as unchecked. |
 | Is Figma Make still used? | Assumed no after Part 4c. |
+| What does an added night cost when a guest in the house stays longer: the price of their last night, or today's price? | The price of their last night, as in the front end. The other answer changes one line. |
 | Turnover of the first hotel (for the e-invoice date) | Assumed under ₦1bn. |
 
 ---
@@ -1327,20 +1395,22 @@ Files are in `UI/mock/` unless marked. "Settings" is one table of named, checked
 | `property` ROOMS, ROOM_TYPES, RATE_PLANS | `rooms`, `room_types`, `room_type_prices`, `rate_plans`, `rate_plan_types`, `rate_plan_prices`, `rate_days`, `night_rules`. A room's number is a label; its id is separate. | 5 |
 | `tax` TAX | `tax_codes`, also for the withholding rate; amounts on `account_receipts` | 5, 12 |
 | `bookingPolicy`, `extras` | settings; `extras` (airport pickups too, priced per trip) | 5 |
-| `frontOffice` STAYS, ARRIVALS, LATER, DEPARTED, NO_SHOWS, CANCELLED, ENDED | `bookings` by status, `room_nights`, `booking_extras` (6); `booking_notes` (8) | 6, 8 |
+| `frontOffice` STAYS, ARRIVALS, LATER, DEPARTED, NO_SHOWS, CANCELLED, ENDED | `bookings` by status, `room_nights`, `booking_extras` (6); `booking_notes`, and the room and times of the stay (8) | 6, 8 |
 | `frontOffice` CHARGES, PAYMENTS, REFUNDS, MOVED_OFF, EARNED | `folios`, `folio_entries`, `payments`, `payment_allocations` (their smallest form in 6, the rest in 7), `refunds`. `reversed` → a reversal entry; `movedTo` → a pair of entries; EARNED → not needed (nightly entries). | 7 |
 | `cancellation` LIST | `booking_endings` | 6 |
 | `groups` GROUPS | `groups`, `group_rooms`, `bookings.group_id` (the rooming list), a group folio and its deposit | 6, 7 |
 | `waitlist` WAITLIST | `waitlist`, `waitlist_offers`, `offered_nights` | 6 |
 | `guests` PROFILES | `guests`, `guest_notes` (6); `guest_ids`, encrypted (8) | 6, 8 |
 | `guestRequests` REQUESTS; `guestServices` PLANS | `guest_requests` (wake-ups and laundry are kinds), `meal_plans`, `booking_meals` | 13 |
-| `guestLinks` LINKS | `guest_links` (hash only) | 8, 13 |
+| `guestLinks` LINKS | `guest_links` (hash only) | 13 |
 | `approvals` LIST, APPROVERS, NAMED | `approvals`, `department_approvers`, and `reductions` for what was taken off a stay | 7 |
 | `finance` ACCOUNTS, RECEIPTS, DAYS; `settle` | `accounts`, `account_receipts`, `business_days` | 7, 8, 12 |
 | `ledgerExport` ACCOUNTS, HISTORY | `gl_accounts`, `journal_lines`, `journal_exports` | 8, 12 |
 | `invoices`, `papers`, `printTemplates` | `documents` (as issued), `invoice_entries`, `number_gaps`, `signed_documents`, settings | 7, 10, 12 |
-| `payables` PAID | `supplier_bills`, `supplier_payments` | 14 |
-| `housekeeping` SEEN, CHECKLIST, INSPECTIONS, FOUND_ITEMS | `room_state`, `hk_tasks`, `checklists`, `inspections`, `inspection_items`, `found_items` | 8, 13 |
+| `payables` PAID, GUARD_BILLS | `supplier_bills`, `supplier_payments` | 14, 19b |
+| `securityRoster` STANDS, ASKS, TOLD; `securityLog` LINES; `guardCompany` SET; `guards` LINES, SENT, ASKED | `roster_places`, `cannot_come`, `security_log`, `guard_companies`, `guard_shifts`, `guard_months`; who was asked to send a guard is a line in the log | 19b |
+| `signing` DESKS | `devices.signs_on`, `pairings`; the open requests are `sign_requests` | 10 |
+| `housekeeping` SEEN, CHECKLIST, INSPECTIONS, FOUND_ITEMS | `room_cleaning` (8), `hk_tasks`, `checklists`, `inspections`, `inspection_items`, `found_items` | 8, 13 |
 | `roomSignals` RUSHES, DND_SINCE, CHECKS, TOLD | `rushes`, `dnd`, `welfare_checks`; closures → `room_closures`, `closed_nights` | 5, 13 |
 | `maintenance` LIST, REPORTS, SLA_RULES, PRIORITIES, WO_CATEGORIES, hold reasons; `maintenanceHome` FIXED | `work_orders`, `wo_events`, `wo_parts`, `wo_purchases`, `fault_reports`, `sla_rules`, `sla_targets`, `wo_lists` | 16 |
 | `maintenance` CLOSED | Not needed: it pauses the demo clock while the browser is shut. | – |
@@ -1359,10 +1429,10 @@ Files are in `UI/mock/` unless marked. "Settings" is one table of named, checked
 | `UI/constants.ts:173` shift proposals; `roster`, `teamRoster`, `teams` | `shift_proposals`, `teams`, `shift_types`, `shift_patterns`, `roster_days` | 19 |
 | `attendance`, `leave` | `attendance`, `leave_requests`, `leave_types` | 19 |
 | `handover`, `teamHandover` | `handovers`, `handover_counts` | 19 |
-| `access` SETTINGS, SYSTEM, FEE, KEYS, LOG, DEPARTED | settings, `keys`, `key_events`, `lock_jobs`, `reserve_codes` | 8, 18 |
+| `access` SETTINGS, SYSTEM, FEE, KEYS, LOG, DEPARTED | `door_keys` (8); settings, `key_events`, `reserve_codes` (18). The queue of jobs does the work of a table of lock jobs. | 8, 18 |
 | `doors` EVENTS, SEEN; `staffKeys` KEYS, LOG | `locks`, `door_events`, `unlock_requests`, `staff_keys`, `staff_key_events` | 18 |
 | `messages`, `announcements` | `threads`, `messages`, `announcements`, `announcement_reads` | 21 |
-| `notify` TABLE; `inbox` | `notice_routes`, `notices` | 8, 21 |
+| `notify` TABLE; `inbox` | `notice_routes`, `notices` | 13, 21 |
 | `devices` DEVICES; `hotelPrefs` SYNC, PRINTERS, PREFS | `devices` (a desk's row has `signs_on`: tablet, pad or this screen, with history), `pairings` (tablets only), `printers`, `user_preferences`, settings | 3, 22 |
 | `deptSetup` KEPT, `UI/departments` chosen, `settings` LOG | `departments`, settings with history | 3, 22 |
 | `system` SERVER, BACKUPS; `errors` LOG; `activity` | `backups`, `error_log`, a view of `audit_log` | 11, 22 |
@@ -1382,7 +1452,7 @@ Counts are written cases. **Move** means nearly unchanged; **rewrite** means the
 | `migrations` (15) | Move. Dropped: adopting an old server's database, which is now refused (3 cases, with the two about its money columns), and restoring by itself after a failed migration. A failed migration is undone, and the copy made before it is kept; restoring is Part 11's job, because it needs a new epoch. | 1 |
 | `request-hygiene` (6) | Move | 1 |
 | `secrets` (8) | Rewrite: random key files, rescue code. Part 4a needs the first key, for the certificate authority. | 4a, 11 |
-| `concurrency` (6) | Rewrite against the command runner. Part 2: a failure part-way leaves nothing (2 cases). Part 6: the last room, the unique index and same-day turnover (3). Part 8: 20 check-ins at once (1). | 2, 6, 8 |
+| `concurrency` (6) | Rewrite against the command runner. Part 2: a failure part-way leaves nothing (2 cases). Part 6: the last room, the unique index and same-day turnover (3). Part 8a: 20 check-ins at once (1), and also two programs for one booking and for one room, 50 times each. | 2, 6, 8 |
 | `auth-login` (9) | Rewritten for usernames. **Changed:** the old server never locked, it only slowed down; now five tries lock one device (9.1). | 3 |
 | `rbac-permissions` (5), `route-permissions` (5) | Rewritten for screens. A role is changed for everyone who has it at once, without ending their sessions. | 3 |
 | `security` (13) | Rewritten in Part 3: origins, now with the server's own address (3 cases), safe headers, hiding who tried to sign in, unlocking (2), and listening on this computer alone. Dropped: signing keys (3), because sessions are random tokens, and listening everywhere in development. Part 4a: HSTS. | 3, 4a |
@@ -1390,7 +1460,7 @@ Counts are written cases. **Move** means nearly unchanged; **rewrite** means the
 | `cancellation` (21) | Rewrite with the new fee rule | 6 |
 | `ledger` (15), `tax` (25) | Move. Part 5 has the dated rates and who may change them; Part 7a: the ledger is rewritten against the new entries, with random mixes that must balance, and the tax lines on bills. Part 7b: voids, discounts, rates and refunds, in the same random mixes. | 5, 7 |
 | `documents` (21) | Rewritten: numbers in order also from two processes, each document as issued, gaps with a reason. Part 11: the restore that writes a gap. | 7, 11 |
-| `front-desk` (21), `reservations-lifecycle` (4) | Rewrite | 8 |
+| `front-desk` (21), `reservations-lifecycle` (4) | Rewritten in Part 8a: check-in, walk-in, moves, extensions and check-out. Part 6 has those about dates, types, no-shows and search. | 6, 8 |
 | `night-audit` (10) | Rewrite. Dropped: closing by itself, automatic no-shows. Added: missed days | 8 |
 | `offline-continue` (4) | Rewrite as "server restarts during work" | 8 |
 | `backup-health` (19) | Rewrite with the new key and restore | 11 |

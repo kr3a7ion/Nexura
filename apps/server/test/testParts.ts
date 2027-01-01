@@ -2,6 +2,7 @@
 import { command } from "@hms/contract/command";
 import { secret } from "@hms/contract/secret";
 import { z } from "zod";
+import { createPretendLock } from "../src/adapters/locks/pretendLock.ts";
 import { createPasswords } from "../src/modules/people/passwords.ts";
 import { createParts, type Parts } from "../src/parts.ts";
 import type { Access, Identity } from "../src/runner/access.ts";
@@ -23,8 +24,10 @@ export const testAccess: Access = {
 export const quickPasswords = () => createPasswords({ memoryCost: 8, timeCost: 1, parallelism: 1 });
 /** How long the server wanted wrong tries to wait. Tests do not wait. */
 export const waits: number[] = [];
+/** The doors of every test hotel. A test may put its own answer in the place of theirs. */
+export const doors = createPretendLock();
 /** The real server, except that a password takes no time. Section 9.1's strength has a test of its own. */
-export const quickParts = createParts(quickPasswords(), async (ms) => { waits.push(ms); });
+export const quickParts = createParts(quickPasswords(), async (ms) => { waits.push(ms); }, doors);
 
 const giveCode = command({
   name: "test.giveCode",

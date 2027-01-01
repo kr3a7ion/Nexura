@@ -19,22 +19,35 @@ export const NOT_BELOW_ZERO = {
   BELOW_ZERO: 409,
 } as const;
 
+const Charge = z.strictObject({
+  folioId: Id,
+  category: z.enum(CHARGE_CATEGORIES),
+  description: z.string().trim().min(1, "Say what it is for.").max(120),
+  quantity: z.int().min(1).max(10_000).default(1),
+  /** The price of one, before VAT. */
+  unitKobo: z.int().positive("Enter an amount above zero.").max(10_000_000_000),
+  /** What the guest was told it costs, with VAT. */
+  totalKobo: z.int().positive(),
+});
+const Charged = z.object({ entryId: z.string(), /** What the bill now asks for. */ dueKobo: z.int() });
+const CHARGE_REFUSALS = { NO_SUCH_BILL: 404, ...COMPANY_REFUSALS, /** `details.totalKobo` is the price with VAT. */ PRICE_CHANGED: 409 } as const;
+
 /** A charge on a bill, with its VAT. A wrong one is not changed or deleted. */
 export const postCharge = command({
   name: "finance.postCharge",
   screens: ["folio", "check-out", "in-house-guests", "group-bookings", "finance-folio"],
-  input: z.strictObject({
-    folioId: Id,
-    category: z.enum(CHARGE_CATEGORIES),
-    description: z.string().trim().min(1, "Say what it is for.").max(120),
-    quantity: z.int().min(1).max(10_000).default(1),
-    /** The price of one, before VAT. */
-    unitKobo: z.int().positive("Enter an amount above zero.").max(10_000_000_000),
-    /** What the guest was told it costs, with VAT. */
-    totalKobo: z.int().positive(),
-  }),
-  result: z.object({ entryId: z.string(), /** What the bill now asks for. */ dueKobo: z.int() }),
-  refusals: { ...BILL_REFUSALS, ...COMPANY_REFUSALS, /** `details.totalKobo` is the price with VAT. */ PRICE_CHANGED: 409 },
+  input: Charge,
+  result: Charged,
+  refusals: { ...CHARGE_REFUSALS, NOT_OPEN: 409 },
+});
+
+/** Something that is found after the guest has checked out. It goes on the closed bill, and Finance collects it. */
+export const postLateCharge = command({
+  name: "finance.postLateCharge",
+  screens: ["folio", "finance-folio"],
+  input: Charge,
+  result: Charged,
+  refusals: { ...CHARGE_REFUSALS, NOT_DEPARTED: 409 },
 });
 
 /**

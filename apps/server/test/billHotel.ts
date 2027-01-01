@@ -36,7 +36,7 @@ export async function openForBills(creditLimitKobo = 50_000_000) {
     return { bookingId, folioId: (await show(bookingId)).bills[0].folioId as string };
   };
 
-  /** Checking in, closing the day and checking out come in Part 8. This is what they will do to the bill. */
+  /** Puts extras and nights on a bill without a check-in, for tests that are only about bills. */
   const post = (work: (context: Parameters<typeof postNights>[0]) => void) => immediateTransaction(server.db, () =>
     work({ db: server.db, now: Date.now(), person: { personId: ownerId } as never, changed: () => {} }));
   const postStay = (bookingId: string, from: string, until: string) => post((context) => {

@@ -5,7 +5,7 @@ import type { Context } from "../../runner/handler.ts";
 import { addPlan, planIds, removePlan } from "./plans.ts";
 import { addRoomsTo, addType, removeType, takeRoomOff, typeIds } from "./types.ts";
 
-export { quoteStay, saleProblem, shortStayProblem, type Quote } from "./prices.ts";
+export { quoteStay, saleProblem, shortStayProblem, typePriceOn, type Quote } from "./prices.ts";
 export { findType } from "./types.ts";
 
 type SettingUp = Pick<Context, "db" | "now" | "person" | "changed"> & {
