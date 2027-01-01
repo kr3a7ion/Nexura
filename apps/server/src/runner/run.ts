@@ -4,6 +4,8 @@ import type { z } from "zod";
 import { addJob } from "../jobs/queue.ts";
 import type { JobHandlers } from "../jobs/worker.ts";
 import { AppError } from "../kernel/appError.ts";
+import { businessDate } from "../kernel/businessDate.ts";
+import type { Clock } from "../kernel/clock.ts";
 import type { Db } from "../kernel/db.ts";
 import { immediateTransaction } from "../kernel/tx.ts";
 import { admit, type Identity } from "./access.ts";
@@ -38,6 +40,7 @@ export interface Outcome {
 
 export interface RunnerOptions {
   db: Db;
+  clock: Clock;
   epoch: Epoch;
   jobs: JobHandlers;
   /** Wakes the live stream and the job worker. */
@@ -67,7 +70,7 @@ function repeat({ result, hasSecret }: Answer): Outcome {
 
 /** Carries out one command completely, or not at all (section 4.2). */
 export async function runCommand(options: RunnerOptions, handler: Handler, call: Call): Promise<Outcome> {
-  const { db, epoch, jobs, afterCommit } = options;
+  const { db, clock, epoch, jobs, afterCommit } = options;
   const { command, prepare, run } = handler;
   const { key, requestId, deviceId } = call;
 
@@ -80,12 +83,13 @@ export async function runCommand(options: RunnerOptions, handler: Handler, call:
     throw refusal("SERVER_RESTORED", "The hotel's records were restored. Check what is there before you try again.");
   }
   const requestHash = hashRequest(command.name, person?.personId ?? null, input);
-  const origin = () => (
-    { at: Date.now(), epoch: epoch.id, command: command.name, personId: person?.personId ?? null, deviceId, requestId }
-  );
+  const origin = () => ({
+    at: clock.now(), businessDate: businessDate(db), epoch: epoch.id, command: command.name, personId: person?.personId ?? null, deviceId, requestId,
+  });
   const caller = (now: number): Caller => ({
     db,
     now,
+    clock,
     deviceId,
     get person() {
       if (!person) throw new Error(`${command.name} is public, so it has no person.`);
@@ -105,11 +109,14 @@ export async function runCommand(options: RunnerOptions, handler: Handler, call:
     // First, because a password that was changed the first time would now be a wrong one.
     const answer = findAnswer(db, key, requestHash);
     if (answer) return repeat(answer);
-    prepared = await prepare(input, Object.assign(caller(Date.now()), { note }));
+    prepared = await prepare(input, Object.assign(caller(clock.now()), { note }));
     person = admit(call.identify, command.screens);
   }
 
   function runOnce(): { result: object; cookies: Cookie[] } {
+    if (command.needsToday && !clock.read().isDaySure) {
+      throw refusal("CLOCK_IN_DOUBT", "The server was off, and can't tell which day it is. Look at the time on the server computer. If it is wrong, set the computer's clock first. If it is right, confirm it.");
+    }
     const from = origin();
     const changes: Change[] = [];
     const cookies: Cookie[] = [];

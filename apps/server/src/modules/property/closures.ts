@@ -35,19 +35,18 @@ export function addClosure(db: Db, closure: Closure, by: { personId: string; now
 export const dropClosedNights = (db: Db, closureId: string, today: string) =>
   db.prepare("DELETE FROM closed_nights WHERE closure_id = ? AND night >= ?").run(closureId, today);
 
-/**
- * Keeps a room closed until someone reopens it: one that is closed until it is fixed, and one whose
- * last night has passed. It works an hour ahead, so no night is on sale between a new day and the next run.
- */
+/** Keeps a room closed until someone reopens it: one that is closed until it is fixed, and one whose last night has passed. */
+export const keepRoomsClosed = (db: Db, today: string): void => immediateTransaction(db, () => {
+  const open = db.prepare(`
+    SELECT id, room_id AS roomId, (SELECT max(night) FROM closed_nights WHERE closure_id = c.id) AS last FROM room_closures c
+    WHERE reopened_at IS NULL AND (until_night IS NULL OR until_night < ?)`).all(today) as { id: string; roomId: string; last: string }[];
+  for (const { id, roomId, last } of open) closeNights(db, id, roomId, nightsBetween(addNights(last, 1), addNights(today, NIGHTS_AHEAD)));
+});
+
+/** It works an hour ahead, so no night is on sale between a new day and the next run. */
 export const extendClosures: JobHandler = {
   everyMs: HOUR_MS,
   async run(_data, { db, now }) {
-    immediateTransaction(db, () => {
-      const today = workingDay(db, now + HOUR_MS);
-      const open = db.prepare(`
-        SELECT id, room_id AS roomId, (SELECT max(night) FROM closed_nights WHERE closure_id = c.id) AS last FROM room_closures c
-        WHERE reopened_at IS NULL AND (until_night IS NULL OR until_night < ?)`).all(today) as { id: string; roomId: string; last: string }[];
-      for (const { id, roomId, last } of open) closeNights(db, id, roomId, nightsBetween(addNights(last, 1), addNights(today, NIGHTS_AHEAD)));
-    });
+    keepRoomsClosed(db, workingDay(db, now + HOUR_MS));
   },
 };

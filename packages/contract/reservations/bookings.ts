@@ -89,6 +89,7 @@ export const changeBooking = command({
 /** Nights that stay keep their price and room. Added nights are sold at today's price. A fee that is due for a late cancellation stays due. */
 export const changeDates = command({
   name: "reservations.changeDates",
+  needsToday: true,
   screens: ["reservation-grid", "reservation-search", "arrivals"],
   input: z.strictObject({
     bookingId: Id, version,
@@ -160,6 +161,7 @@ const Ended = z.object({ keptKobo: z.int(), billedKobo: z.int(), /** Stays on th
 /** A guest pays a fee only from what was paid. A group or company that pays for the room is billed for all of it. */
 export const cancelBooking = command({
   name: "reservations.cancelBooking",
+  needsToday: true,
   screens: ["cancellation", "reservation-search", "arrivals"],
   input: Ending,
   result: Ended,
@@ -168,6 +170,7 @@ export const cancelBooking = command({
 
 export const markNoShow = command({
   name: "reservations.markNoShow",
+  needsToday: true,
   screens: ["cancellation", "arrivals"],
   input: Ending,
   result: Ended,

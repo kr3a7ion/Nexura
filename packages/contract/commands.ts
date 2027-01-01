@@ -2,10 +2,12 @@ import { approve, askAgain, decline, setApprovers } from "./approvals/approvals.
 import type { Command } from "./command.ts";
 import { changeAccount, openAccount } from "./finance/accounts.ts";
 import { billCompany, issueInvoice, moveCharges, postCharge, postLateCharge, takePayment } from "./finance/bills.ts";
+import { closeDay } from "./finance/days.ts";
 import { askRefund, giveDiscount, markRefundPaid, voidCharge } from "./finance/corrections.ts";
 import { addStayNote, checkIn, checkOut, extendStay, leaveEarly, moveRoom, setLateCheckout, walkIn } from "./frontOffice/stays.ts";
 import { addGuest, addGuestNote, mergeGuests, showIdNumber, updateGuest } from "./guests/guests.ts";
 import { setCleaning } from "./housekeeping/cleaning.ts";
+import { confirmClock } from "./it/clock.ts";
 import { registerDevice, removeDevice } from "./it/devices.ts";
 import {
   blockScreen, createUser, markLeft, removeNewUser, resetPassword, setLevel, setRole, unlockUsername,
@@ -36,7 +38,7 @@ export const commands: readonly Command[] = [
   signIn, signOut, changePassword, useResetCode, makeResetCode,
   createUser, removeNewUser, resetPassword, unlockUsername, setRole, setLevel, blockScreen, markLeft,
   setRoleDepartment, setRoleScreen,
-  registerDevice, removeDevice,
+  registerDevice, removeDevice, confirmClock,
   setHotelName, setHotelDetails, setBookingPolicy, setExtras,
   addRoomType, changeRoomType, setRoomTypePrice, removeRoomType, addRooms, removeRoom,
   addRatePlan, changeRatePlan, setRatePlanPrice, removeRatePlan, setNightPrices, setNightRules,
@@ -46,7 +48,7 @@ export const commands: readonly Command[] = [
   addToWaitlist, changeWaitlistEntry, moveOnWaitlist, noteWaitlistCall, removeFromWaitlist, offerRoom, endOffer, bookFromWaitlist,
   checkIn, walkIn, checkOut, leaveEarly, extendStay, moveRoom, setLateCheckout, addStayNote, showCode, setCleaning,
   postCharge, postLateCharge, takePayment, moveCharges, billCompany, issueInvoice, openAccount, changeAccount,
-  giveDiscount, voidCharge, askRefund, markRefundPaid,
+  giveDiscount, voidCharge, askRefund, markRefundPaid, closeDay,
   approve, decline, askAgain, setApprovers,
   addGuest, updateGuest, addGuestNote, mergeGuests, showIdNumber,
 ];

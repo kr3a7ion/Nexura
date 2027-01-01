@@ -62,7 +62,7 @@ export const extendQuote = read({
   screens: ["check-out", "in-house-guests"],
   query: z.object({ bookingId: Id, nights: z.coerce.number().int().min(1).max(30), /** The room for the added nights. Null: the same. */ roomId: Id.nullable().default(null) }),
   result: z.object({
-    quote: z.object({ departure: z.string(), /** Of the first added night, before tax. */ rateKobo: z.int(), addedKobo: z.int(), /** For the whole stay, with tax. */ totalKobo: z.int() }).nullable(),
+    quote: z.object({ departure: z.string(), /** The added nights, each at its own price, before tax. */ added: z.array(z.object({ night: z.string(), rateKobo: z.int() })), addedKobo: z.int(), /** For the whole stay, with tax. */ totalKobo: z.int() }).nullable(),
   }),
 });
 

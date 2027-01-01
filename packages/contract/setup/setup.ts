@@ -48,6 +48,7 @@ export const setDepartments = command({
 /** The day the hotel's books start on. Later, only closing a day moves it. */
 export const setBusinessDate = command({
   name: "setup.setBusinessDate",
+  needsToday: true,
   screens: ["hotel-config"],
   input: z.strictObject({ version: z.int().positive(), businessDate: Night }),
   result: z.object({ version: z.int() }),

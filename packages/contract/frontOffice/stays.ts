@@ -35,6 +35,7 @@ const LetIn = z.object({ version: z.int(), receiptId: z.string().nullable(), rec
  */
 export const checkIn = command({
   name: "frontOffice.checkIn",
+  needsToday: true,
   screens: ["check-in"],
   input: z.strictObject({
     bookingId: Id, version,
@@ -61,6 +62,7 @@ export const checkIn = command({
 /** A booking from today, and its check-in, in one step. */
 export const walkIn = command({
   name: "frontOffice.walkIn",
+  needsToday: true,
   screens: ["walk-in"],
   input: NewBooking.omit({ arrival: true, rooms: true, deposit: true, source: true, eta: true }).extend(LettingIn),
   result: LetIn.extend({ bookingId: z.string(), number: z.string(), guestId: z.string() }),
@@ -70,6 +72,7 @@ export const walkIn = command({
 /** Ends the stay and its keys, and the room goes to Housekeeping. Nothing may be owed on the guest's own bill. */
 export const checkOut = command({
   name: "frontOffice.checkOut",
+  needsToday: true,
   screens: ["check-out", "departures"],
   input: z.strictObject({
     bookingId: Id,
@@ -88,6 +91,7 @@ export const checkOut = command({
 /** Takes off the nights the guest will not use, and adds the hotel's fee. Check-out follows. */
 export const leaveEarly = command({
   name: "frontOffice.leaveEarly",
+  needsToday: true,
   screens: ["check-out", "in-house-guests"],
   input: z.strictObject({ bookingId: Id, version, reason: Reason, /** From frontOffice.earlyQuote. */ totalKobo: Kobo }),
   result: z.object({ version: z.int() }),
@@ -97,6 +101,7 @@ export const leaveEarly = command({
 /** Adds nights at the price of the last one, or of the new room if its type is dearer. */
 export const extendStay = command({
   name: "frontOffice.extendStay",
+  needsToday: true,
   screens: ["check-out", "in-house-guests"],
   input: z.strictObject({
     bookingId: Id, version,
@@ -113,6 +118,7 @@ export const extendStay = command({
 /** The price stays, except that a room of a dearer type costs at least its own price from tonight on. The old keys end, and the guest gets as many new ones. */
 export const moveRoom = command({
   name: "frontOffice.moveRoom",
+  needsToday: true,
   screens: ["in-house-guests", "room-assignment"],
   input: z.strictObject({ bookingId: Id, version, roomId: Id, reason: Reason, /** What the guest was told the whole stay then costs. From frontOffice.roomsFor. */ totalKobo: Kobo }),
   result: z.object({ version: z.int() }),
@@ -122,6 +128,7 @@ export const moveRoom = command({
 /** Lets a guest leave later on the day of departure. What it costs is an ordinary charge. */
 export const setLateCheckout = command({
   name: "frontOffice.setLateCheckout",
+  needsToday: true,
   screens: ["departures", "check-out", "in-house-guests"],
   input: z.strictObject({ bookingId: Id, version, leavesBy: ClockTime }),
   result: z.object({ version: z.int() }),

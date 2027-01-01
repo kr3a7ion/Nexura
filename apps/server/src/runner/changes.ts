@@ -1,3 +1,4 @@
+import { businessDate } from "../kernel/businessDate.ts";
 import type { Db } from "../kernel/db.ts";
 import { immediateTransaction } from "../kernel/tx.ts";
 import { addAuditLine } from "./audit.ts";
@@ -20,6 +21,7 @@ export interface Change {
 
 export interface Origin {
   at: number;
+  businessDate: string | null;
   epoch: string;
   command: string;
   personId: string | null;
@@ -53,7 +55,7 @@ export const saveJobs = (db: Db, epoch: Epoch, afterCommit: () => void) =>
     const changes: Change[] = [];
     immediateTransaction(db, () => {
       work((change) => { changes.push(change); });
-      if (changes.length > 0) saveChanges(db, { at, epoch: epoch.id, command: `job.${kind}`, personId: null, deviceId: null, requestId: null }, changes);
+      if (changes.length > 0) saveChanges(db, { at, businessDate: businessDate(db), epoch: epoch.id, command: `job.${kind}`, personId: null, deviceId: null, requestId: null }, changes);
     });
     if (changes.length === 0) return;
     epoch.mark();

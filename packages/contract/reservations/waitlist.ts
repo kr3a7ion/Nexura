@@ -78,6 +78,7 @@ export const removeFromWaitlist = command({
  */
 export const offerRoom = command({
   name: "reservations.offerRoom",
+  needsToday: true,
   screens: ["waitlist"],
   input: z.strictObject({ ...which, hours: z.int().min(1).max(72).default(2) }),
   result: z.object({ version: z.int(), room: z.string(), answerBy: z.int() }),

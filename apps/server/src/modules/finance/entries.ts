@@ -16,9 +16,13 @@ type Link = { answers: string } | { movedFrom: string };
 const vatEntryOf = (db: Db, entryId: string) =>
   db.prepare("SELECT id FROM folio_entries WHERE of_entry_id = ?").pluck().get(entryId) as string | undefined;
 
-/** Puts a line and its VAT on a bill. The VAT is an entry of its own, so the day's tax can be added up. */
+/**
+ * Puts a line and its VAT on a bill. The VAT is an entry of its own, so the day's tax can be added up. It counts on the open
+ * day. Only a night after that counts on its own day, when a guest leaves while earlier days are still to be closed.
+ */
 export function addEntry({ db, now, person, changed }: Writing, folioId: string, entry: Entry, link?: Link): string {
-  const day = businessDate(db)!;
+  const open = businessDate(db)!;
+  const day = entry.kind === "room" && entry.night! > open ? entry.night! : open;
   function add(kind: BillLine["kind"] | "vat", amountKobo: Kobo, ofEntryId: string | null, earlier: (id: string) => string | undefined): string {
     const id = crypto.randomUUIDv7();
     const { description, category, bookingId, night, quantity } = entry;

@@ -3,6 +3,8 @@ import type { Db } from "../kernel/db.ts";
 
 export interface AuditEntry {
   at: number;
+  /** The day the books were on before it. */
+  businessDate: string | null;
   epoch: string;
   command: string;
   personId: string | null;
@@ -44,7 +46,7 @@ export function addAuditLine(db: Db, entry: AuditEntry): void {
     record_id: entry.recordId,
     before: entry.before,
     after: entry.after,
-    business_date: null,
+    business_date: entry.businessDate,
     previous_hash: previous.hash,
   };
   db.prepare(`INSERT INTO audit_log (${HASHED.join(", ")}, hash) VALUES (${HASHED.map((c) => `@${c}`).join(", ")}, @hash)`)

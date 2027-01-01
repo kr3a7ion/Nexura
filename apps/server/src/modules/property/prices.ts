@@ -42,6 +42,10 @@ export function createPriceList(db: Db, ratePlanId: string) {
   };
 }
 
+/** The price of a plan for one night, also when the plan is no longer sold. */
+export const planPriceOn = (db: Db, ratePlanId: string, roomTypeId: string, night: string): Kobo =>
+  createPriceList(db, ratePlanId)(roomTypeId, night).priceKobo;
+
 export interface NightRule {
   isClosed: boolean;
   minNights: number;

@@ -2,12 +2,12 @@
 import { addKobo, mulRate, subKobo, type Kobo } from "@hms/contract/money";
 import { businessDate, checkOutDay } from "../../kernel/businessDate.ts";
 import type { Db } from "../../kernel/db.ts";
-import { addNights } from "../../kernel/nights.ts";
+import { addNights, nightsBetween } from "../../kernel/nights.ts";
 import { vatOn } from "../../kernel/tax.ts";
 import type { AppError, Extra } from "../../kernel/appError.ts";
 import { billMoney, findFolio, foliosOf, mustBeWithinCredit } from "../finance/public.ts";
-import { typePriceOn } from "../property/public.ts";
-import type { Booking, Night } from "../reservations/public.ts";
+import { planPriceOn, typePriceOn } from "../property/public.ts";
+import { agreedRates, type Booking, type Night } from "../reservations/public.ts";
 import { readHotel } from "../settings/public.ts";
 
 const withVat = (db: Db, { night, rateKobo }: Pick<Night, "night" | "rateKobo">): Kobo => addKobo(rateKobo, vatOn(db, rateKobo, night));
@@ -59,19 +59,21 @@ export function totalWith(db: Db, { id, nights }: Booking, changed: readonly Nig
   return addKobo(billMoney(db, { bookingId: id }).totalKobo, ...more);
 }
 
-/** The price of a night that is added to a stay: what the last one costs, as in the front end. The other answer is `typePriceOn(db, last.roomTypeId, night)`. */
-const rateOfAddedNight = (_db: Db, last: Night, _night: string): Kobo => last.rateKobo;
+/** The price of a night that is added to a stay: that night's own, in the guest's rate plan. The other answer, as in the front end, is what the last night costs: `last.rateKobo`. */
+const rateOfAddedNight = (db: Db, { ratePlanId }: Booking, last: Night, night: string): Kobo => planPriceOn(db, ratePlanId, last.roomTypeId, night);
 
 /** The stay with more nights, in the room of the last one or in another. */
-export function longerStay(db: Db, { id, nights, departure }: Booking, count: number, roomId: string | null) {
+export function longerStay(db: Db, booking: Booking, count: number, roomId: string | null) {
+  const { id, groupId, nights, departure } = booking;
   const last = nights.at(-1)!;
+  const agreed = groupId === null ? null : agreedRates(db, groupId, last.roomTypeId, nightsBetween(departure, addNights(departure, count)));
   const roomTypeId = roomId === null ? last.roomTypeId : typeOfRoom(db, roomId);
   const added = Array.from({ length: count }, (_, i) => {
     const night = addNights(departure, i);
-    return { night, rateKobo: rateIn(db, { ...last, night, rateKobo: rateOfAddedNight(db, last, night) }, roomTypeId) };
+    return { night, rateKobo: rateIn(db, { ...last, night, rateKobo: agreed?.get(night) ?? rateOfAddedNight(db, booking, last, night) }, roomTypeId) };
   });
   const addedKobo = addKobo(...added.map((each) => withVat(db, each)));
-  return { added, departure: addNights(departure, count), rateKobo: added[0]!.rateKobo, addedKobo, totalKobo: addKobo(billMoney(db, { bookingId: id }).totalKobo, addedKobo) };
+  return { added, departure: addNights(departure, count), addedKobo, totalKobo: addKobo(billMoney(db, { bookingId: id }).totalKobo, addedKobo) };
 }
 
 /**

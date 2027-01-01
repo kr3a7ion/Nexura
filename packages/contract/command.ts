@@ -23,6 +23,8 @@ export interface Command<Input extends z.ZodType = z.ZodType, Result extends z.Z
   /** <department>.<action>. It never changes: a different command gets a different name. */
   name: string;
   screens: Callers;
+  /** What it does depends on which day it is, so it waits while the server can't know that (CLOCK_IN_DOUBT). */
+  needsToday?: true;
   input: Input;
   result: Result;
   refusals: R;
@@ -52,4 +54,6 @@ export const COMMON_REFUSALS = {
   ALREADY_DONE: 409,
   /** The server went back to an older copy. Check what is there before trying again. */
   SERVER_RESTORED: 409,
+  /** The server started with a clock that may be wrong. Someone confirms the time first (it.confirmClock). */
+  CLOCK_IN_DOUBT: 409,
 } as const satisfies Refusals;

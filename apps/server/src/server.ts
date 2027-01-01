@@ -11,6 +11,7 @@ import { addCommandRoutes } from "./http/commands.ts";
 import { guard } from "./http/guard.ts";
 import { createLive } from "./http/live.ts";
 import { addReadRoutes } from "./http/reads.ts";
+import { watchClock } from "./jobs/watchClock.ts";
 import { startWorker } from "./jobs/worker.ts";
 import { openDatabase, type Db } from "./kernel/db.ts";
 import { openHotelKey } from "./kernel/hotelKey.ts";
@@ -48,21 +49,23 @@ export async function startServer(config: Config, log: Logger, parts: Parts = cr
 }
 
 async function listen(db: Db, config: Config, log: Logger, parts: Parts): Promise<RunningServer> {
-  const { topics, heartbeatMs, jobs } = parts;
-  const access = parts.access(db);
+  const { topics, heartbeatMs } = parts;
+  const clock = parts.clock(db);
+  const jobs = { ...parts.jobs, watchClock: watchClock(clock, log) };
+  const access = parts.access(db, clock.now);
   const handlers = matchHandlers(parts.declared, parts.handlers);
   const readers = matchReaders(parts.reads, parts.readers);
   // A changed audit log is a matter for the owner, and no reason to stop the hotel.
   const brokenLine = findBrokenLine(db);
   if (brokenLine !== null) log.error({ line: brokenLine }, "the audit log was changed from outside");
 
-  const epoch = openEpoch(db, path.join(config.dataDir, "last-saved.mark"), log);
+  const epoch = openEpoch(db, path.join(config.dataDir, "last-saved.mark"), log, clock.now());
   const live = createLive({ db, log, epoch: epoch.id, access, topics, heartbeatMs });
   const origins = new Set(config.addresses);
   const api = Router();
   api.use(guard(origins));
-  addCommandRoutes(api, handlers, access, { db, epoch, jobs, afterCommit });
-  addReadRoutes(api, readers, access, db, epoch.id);
+  addCommandRoutes(api, handlers, access, { db, clock, epoch, jobs, afterCommit });
+  addReadRoutes(api, readers, access, { db, clock, epoch: epoch.id });
   api.get("/v1/live", live.route);
 
   const server = createApp({ db, log, version: packageJson.version, api }).listen(config.port, config.host);
@@ -70,7 +73,7 @@ async function listen(db: Db, config: Config, log: Logger, parts: Parts): Promis
   const { port } = server.address() as AddressInfo;
   for (const name of ["127.0.0.1", "localhost"]) origins.add(new URL(`http://${name}:${port}`).origin);
   // Last, so that a second copy of the program, which finds the port taken, runs no jobs.
-  const worker = startWorker({ db, log, jobs, save: saveJobs(db, epoch, live.wake) });
+  const worker = startWorker({ db, log, jobs, save: saveJobs(db, epoch, live.wake), now: clock.now });
 
   function afterCommit(): void {
     live.wake();

@@ -7,11 +7,13 @@ import { tidy } from "./jobs/tidy.ts";
 import type { Lock } from "./adapters/locks/lock.ts";
 import { createPretendLock } from "./adapters/locks/pretendLock.ts";
 import type { JobHandlers } from "./jobs/worker.ts";
+import { openClock, type Clock } from "./kernel/clock.ts";
 import type { Db } from "./kernel/db.ts";
 import { approvalHandlers } from "./modules/approvals/commands/approvals.ts";
 import { approvalReaders } from "./modules/approvals/queries.ts";
 import { companyHandlers } from "./modules/finance/commands/accounts.ts";
 import { billHandlers } from "./modules/finance/commands/bills.ts";
+import { closeDay } from "./modules/finance/commands/closeDay.ts";
 import { correctionHandlers, giveDiscount, voidCharge } from "./modules/finance/commands/corrections.ts";
 import { financeReaders } from "./modules/finance/queries.ts";
 import { arrivingHandlers } from "./modules/frontOffice/commands/arriving.ts";
@@ -21,6 +23,7 @@ import { frontOfficeReaders } from "./modules/frontOffice/queries.ts";
 import { guestHandlers } from "./modules/guests/commands/guests.ts";
 import { guestReaders } from "./modules/guests/queries.ts";
 import { cleaningHandlers } from "./modules/housekeeping/commands/cleaning.ts";
+import { clockReaders, confirmClock } from "./modules/it/clock.ts";
 import { deviceHandlers, deviceReaders } from "./modules/it/devices.ts";
 import { createAccess } from "./modules/people/access.ts";
 import { accountHandlers } from "./modules/people/commands/accounts.ts";
@@ -58,7 +61,8 @@ import type { Reader } from "./runner/reader.ts";
 
 /** What the server is made of. Tests can start it with other parts; no setting can. */
 export interface Parts {
-  access: (db: Db) => Access;
+  clock: (db: Db) => Clock;
+  access: (db: Db, now: () => number) => Access;
   declared: readonly Command[];
   handlers: readonly Handler[];
   reads: readonly Read[];
@@ -72,6 +76,7 @@ export interface Parts {
 export function createParts(passwords: Passwords = createPasswords(), wait: Wait = reallyWait, lock: Lock = createPretendLock()): Parts {
   const prove = createProve(passwords, wait);
   return {
+    clock: openClock,
     access: createAccess,
     declared: commands,
     handlers: [
@@ -81,6 +86,7 @@ export function createParts(passwords: Passwords = createPasswords(), wait: Wait
       ...accountHandlers(passwords),
       ...roleHandlers,
       ...deviceHandlers,
+      confirmClock(prove),
       setHotelName,
       ...hotelHandlers,
       ...roomTypeHandlers,
@@ -99,6 +105,7 @@ export function createParts(passwords: Passwords = createPasswords(), wait: Wait
       ...billHandlers,
       ...companyHandlers,
       ...correctionHandlers,
+      closeDay,
       changeRate,
       askRefund,
       ...approvalHandlers([giveDiscount, voidCharge, changeRate, askRefund]),
@@ -107,7 +114,7 @@ export function createParts(passwords: Passwords = createPasswords(), wait: Wait
       mergeGuests,
     ],
     reads,
-    readers: [...setupReaders, ...peopleReaders, ...deviceReaders, ...settingsReaders, ...propertyReaders, ...reservationReaders, ...frontOfficeReaders, ...keyReaders, ...guestReaders, ...financeReaders, ...approvalReaders],
+    readers: [...setupReaders, ...peopleReaders, ...deviceReaders, ...clockReaders, ...settingsReaders, ...propertyReaders, ...reservationReaders, ...frontOfficeReaders, ...keyReaders, ...guestReaders, ...financeReaders, ...approvalReaders],
     topics: TOPICS,
     jobs: { tidy, extendClosures, endHolds, tellLock: tellLock(lock) },
     heartbeatMs: 15_000,

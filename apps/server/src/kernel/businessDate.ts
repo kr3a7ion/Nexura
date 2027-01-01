@@ -21,11 +21,14 @@ export const calendarDay = (now: number): string => clock(now).date;
 /** The day the books are on. It is null until setup gives one. */
 export const businessDate = (db: Db) => db.prepare("SELECT business_date FROM hotel").pluck().get() as string | null;
 
-/** The day that arrivals and new nights start from: a walk-in at 1 a.m. buys last night, unless that day is closed. */
-export function workingDay(db: Db, now: number): string {
+/** The calendar day, but still yesterday in the early morning. */
+export function hotelDay(now: number): string {
   const { date, hour } = clock(now);
-  return later(hour < DAY_STARTS_AT ? addNights(date, -1) : date, businessDate(db));
+  return hour < DAY_STARTS_AT ? addNights(date, -1) : date;
 }
+
+/** The day that arrivals and new nights start from: a walk-in at 1 a.m. buys last night, unless that day is closed. */
+export const workingDay = (db: Db, now: number): string => later(hotelDay(now), businessDate(db));
 
 /** The moment a working day is over. */
 export const dayEnd = (day: string): number => timeOn(addNights(day, 1), `0${DAY_STARTS_AT}:00`);

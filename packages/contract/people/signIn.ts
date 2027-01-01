@@ -1,15 +1,7 @@
 import { z } from "zod";
 import { command } from "../command.ts";
 import { secret } from "../secret.ts";
-import { NewPassword, TypedPassword, TypedUsername } from "./fields.ts";
-
-/** What a command that checks a password or code may answer. */
-const CHECKED = {
-  /** The same for an unknown username. "details" has triesLeft. */
-  WRONG_PASSWORD: 422,
-  /** Five wrong tries on this device. "details" has until, in milliseconds since 1970. */
-  LOCKED: 429,
-} as const;
+import { CHECKED, NewPassword, TypedPassword, TypedUsername } from "./fields.ts";
 
 /** The server's answer sets the session cookie. Use a new key for every send, also after a lost answer. */
 export const signIn = command({

@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import type { Logger } from "pino";
+import { businessDate } from "../kernel/businessDate.ts";
 import type { Db } from "../kernel/db.ts";
 import { immediateTransaction } from "../kernel/tx.ts";
 import { addAuditLine, lastLine } from "./audit.ts";
@@ -36,15 +37,14 @@ function continues(db: Db, mark: Mark | null): boolean {
 }
 
 /** Starts a new life of the database. Everyone signs in again, screens load everything again, and so will central. */
-function beginEpoch(db: Db): void {
+function beginEpoch(db: Db, at: number): void {
   const epoch = crypto.randomUUID();
-  const at = Date.now();
   immediateTransaction(db, () => {
     const afterSeq = db.prepare("SELECT coalesce(max(seq), 0) FROM sqlite_sequence WHERE name = 'outbox'").pluck().get();
     db.prepare("INSERT INTO epochs (epoch, started_at, after_seq) VALUES (?, ?, ?)").run(epoch, at, afterSeq);
     db.exec("DELETE FROM outbox; DELETE FROM events; DELETE FROM sessions;");
     addAuditLine(db, {
-      at, epoch, command: "server.newEpoch",
+      at, businessDate: businessDate(db), epoch, command: "server.newEpoch",
       personId: null, deviceId: null, requestId: null, record: null, recordId: null, before: null, after: null,
     });
   });
@@ -54,10 +54,10 @@ function beginEpoch(db: Db): void {
  * Finds out whether this database carries on where the server stopped. If someone put back an
  * older copy, it starts a new epoch, so that nothing from the lost time is taken for granted.
  */
-export function openEpoch(db: Db, markFile: string, log: Logger): Epoch {
+export function openEpoch(db: Db, markFile: string, log: Logger, now: number): Epoch {
   const isNew = currentEpoch(db) === undefined;
   if (isNew || !continues(db, readMark(markFile))) {
-    beginEpoch(db);
+    beginEpoch(db, now);
     if (!isNew) log.warn("this is not the database the server stopped with, so a new epoch begins");
   }
 

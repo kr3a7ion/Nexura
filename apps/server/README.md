@@ -63,10 +63,11 @@ From the top folder:
 | `src/modules` | One folder for each department, with its commands and reads |
 | `src/modules/people` | Staff, sign-in, sessions, wrong tries, and what each person may open |
 | `src/kernel/roomNights.ts`, `heldRooms.ts`, `roomCount.ts` | The only code that gives a room to a booking, a group or a waiting guest, and the only count of free rooms |
+| `src/kernel/clock.ts` | What time it is, also when the computer's clock is wrong. Commands and jobs never read that clock; they use `now` from their context |
 | `src/modules/property` | Room types, rooms, prices, tax and closed rooms |
 | `src/modules/reservations` | Bookings, groups and the waiting list; `endHolds.ts` releases and passes on what is over |
 | `src/modules/guests` | Guest profiles |
-| `src/modules/finance` | Bills of guests, groups and companies: charges, payments, receipts, invoices and company accounts. `entries.ts` is the only code that adds to a bill. `corrections.ts` and `refunds.ts` make one lower and give money back. |
+| `src/modules/finance` | Bills of guests, groups and companies: charges, payments, receipts, invoices and company accounts. `entries.ts` is the only code that adds to a bill. `corrections.ts` and `refunds.ts` make one lower and give money back. `days.ts` says what stops a day from being closed, and adds up its journal. |
 | `src/modules/approvals` | Requests that need a second person's yes. A command becomes one with `approvable(...)`, and is listed in `src/parts.ts`. |
 | `src/parts.ts` | The list of all commands, reads, jobs and topics the server is made of |
 | `packages/contract` | What the server and the screens share: commands, live events, errors, money, the product's name |
@@ -76,6 +77,7 @@ From the top folder:
 A read is added the same way, with `read(...)`, `reads.ts` and `answer(...)`.
 
 1. Declare it in `packages/contract/<department>/`, and add it to `commands.ts` there.
+   If it depends on today's date, give it `needsToday: true`: it waits while nobody knows the date.
 2. Write its handler in `src/modules/<department>/commands/`, and add it to `src/parts.ts`.
    Tell the runner each record you change with `changed(...)`.
    Slow private work, such as hashing, goes in the first function of `handlePrepared(...)`.

@@ -15,6 +15,7 @@ const WIDER = {
   "people.changePassword": "self",
   "people.makeResetCode": "self",
   "people.me": "self",
+  "it.clock": "everyone", // the warning is on every screen
   "settings.hotel": "everyone",
   "property.roomTypes": "everyone", // room numbers and types are on nearly every screen
   "property.rooms": "everyone",
