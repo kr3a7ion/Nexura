@@ -16,7 +16,7 @@ interface SessionRow {
 }
 
 /** Works out who sent a request, and what they may open, from what the database says now. */
-export function createAccess(db: Db, now: () => number): Access {
+export function createAccess(db: Db, now: () => number): Omit<Access, "tabletOf"> {
   const findDevice = db.prepare("SELECT id FROM devices WHERE token_hash = ? AND removed_at IS NULL").pluck();
   const findSession = db.prepare(`
     SELECT s.id AS sessionId, s.person_id AS personId, s.device_id AS deviceId,

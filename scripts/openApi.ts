@@ -27,6 +27,7 @@ const FAULTS = { PAYLOAD_TOO_LARGE: 413, INTERNAL_ERROR: 500 };
 
 function whoMay(callers: Callers): string {
   if (callers === "public") return "Needs no sign-in.";
+  if (callers === "tablet") return "For a tablet that is paired with a desk.";
   if (callers === "self") return "For anyone signed in, also with a temporary password.";
   if (callers === "everyone") return "For everyone signed in.";
   return `For whoever can open: ${callers.join(", ")}.`;
@@ -44,8 +45,9 @@ function errorsOf(refusals: Record<string, number>) {
 
 function readPath({ name, screens, query, result }: Read) {
   const { properties = {} } = schemaOf(query);
-  const { NOT_SIGNED_IN, MUST_CHANGE_PASSWORD, NOT_ALLOWED } = COMMON_REFUSALS;
-  const access = screens === "public" ? {}
+  const { NOT_SIGNED_IN, MUST_CHANGE_PASSWORD, NOT_ALLOWED, NOT_PAIRED } = COMMON_REFUSALS;
+  const access: Record<string, number> = screens === "public" ? {}
+    : screens === "tablet" ? { NOT_PAIRED }
     : { NOT_SIGNED_IN, ...(screens !== "self" && { MUST_CHANGE_PASSWORD, NOT_ALLOWED }) };
   return {
     get: {
@@ -61,7 +63,7 @@ function readPath({ name, screens, query, result }: Read) {
 }
 
 /** Only what needs to know the day is refused for a clock in doubt. */
-const { CLOCK_IN_DOUBT, ...ANY_COMMAND } = COMMON_REFUSALS;
+const { CLOCK_IN_DOUBT, NOT_PAIRED, ...ANY_COMMAND } = COMMON_REFUSALS;
 
 function commandPath({ name, screens, needsToday, input, result, refusals }: Command) {
   return {
@@ -75,7 +77,23 @@ function commandPath({ name, screens, needsToday, input, result, refusals }: Com
       requestBody: { required: true, ...json(input) },
       responses: {
         200: { description: "Done and saved.", ...json(result) },
-        ...errorsOf({ ...ANY_COMMAND, ...(needsToday && { CLOCK_IN_DOUBT }), ...FAULTS, ...refusals }),
+        ...errorsOf({ ...ANY_COMMAND, ...(needsToday && { CLOCK_IN_DOUBT }), ...(screens === "tablet" && { NOT_PAIRED }), ...FAULTS, ...refusals }),
+      },
+    },
+  };
+}
+
+function livePath(operationId: string, events: string, unknown: string, forbidden: string) {
+  return {
+    get: {
+      operationId,
+      description: `Server-sent events. ${events}, whose data has the shape below.`,
+      parameters: [{ ...header("last-event-id", "The id of the last event received."), required: false }],
+      responses: {
+        200: { description: "The stream.", content: { "text/event-stream": { schema: schemaOf(LiveChange) } } },
+        401: { description: unknown, ...error },
+        403: { description: forbidden, ...error },
+        429: { description: "TOO_MANY_STREAMS", ...error },
       },
     },
   };
@@ -92,19 +110,8 @@ export function openApiDocument(declared: readonly Command[], readable: readonly
         },
       },
     },
-    "/v1/live": {
-      get: {
-        operationId: "live",
-        description: 'Server-sent events: "reload", "access", "heartbeat", and "change", whose data has the shape below.',
-        parameters: [{ ...header("last-event-id", "The id of the last event received."), required: false }],
-        responses: {
-          200: { description: "The stream.", content: { "text/event-stream": { schema: schemaOf(LiveChange) } } },
-          401: { description: "NOT_SIGNED_IN", ...error },
-          403: { description: "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD", ...error },
-          429: { description: "TOO_MANY_STREAMS", ...error },
-        },
-      },
-    },
+    "/v1/live": livePath("live", '"reload", "access", "heartbeat", and "change"', "NOT_SIGNED_IN", "HTTPS_REQUIRED, MUST_CHANGE_PASSWORD"),
+    "/v1/live/tablet": livePath("liveTablet", 'For a tablet that is paired with a desk: "reload", "heartbeat", and "change"', "NOT_PAIRED", "HTTPS_REQUIRED"),
   };
   for (const command of declared) paths[`/v1/commands/${command.name}`] = commandPath(command);
   for (const read of readable) paths[pathOf(read)] = readPath(read);

@@ -511,7 +511,7 @@ Access is data, in three layers. All must allow it.
 
 **A change works at once, also for people already signed in.** Every request and every live event is checked against today's access. Changing someone's access sends their open screens an `access` event; they drop the lists they may no longer see and load the rest again. Closing an account, resetting a password or ending a session closes its live stream immediately. Managers open everything, always, so nobody can close the access screen to them. The hotel cannot lose its last manager: only a hotel manager who is signed in can close another one's account or change their role, and nobody can do it to themselves.
 
-Who may give a command is one of four: whoever opens a named screen; everyone signed in; "self", which also works with a temporary password (only for one's own sign-in); and "public" (signing in, the reset code, and creating the owner). A test holds the full list of the last three, so that none is added by accident.
+Who may give a command is one of five: whoever opens a named screen; everyone signed in; "self", which also works with a temporary password (only for one's own sign-in); "public" (signing in, the reset code, creating the owner, and pairing a tablet with its code); and "tablet", a tablet that is paired with a desk (10.5), which is no person and can do nothing else. A test holds the full list of the last four, so that none is added by accident.
 
 **Where the server is stricter than the mock files** (the front end must follow in Part 4c):
 
@@ -850,7 +850,7 @@ A job writes down the shifts that ended, also those that ended while the server 
 | Fleet | `requestVehicle, decideRequest, startTrip, endTrip, issueFuel, saveLicence, reportVehicleFault` |
 | People | `clockIn, clockOut, requestLeave, decideLeave, publishRoster, proposeShift, decideShift, handOver, takeOver` |
 | Security | `showCode, issueKeys, addCard, reportLostCard, replaceCode, cancelKey, askUnlock, decideUnlock, clearAlarm, signOutStaffKey, returnStaffKey` |
-| Signature | `setDeskSigning, makePairCode, pairTablet, unpairDevice, askToSign, askAgain, confirmRead, cancelSigning, reportShown, submitSignature, declineSigning` |
+| Signature | `setDeskSigning, makePairCode, pairTablet, unpairTablet, askToSign, cancelSigning, reportShown, submitSignature, signOnScreen, showCard`, and for the pad `confirmRead` (Part 10c) |
 
 The full list is one command for each writing function in `UI/mock/*.ts`. Each part in section 12 finishes its department's list.
 
@@ -863,6 +863,7 @@ The full list is one command for each writing function in `UI/mock/*.ts`. Each p
 - One person has at most ten streams at once. The next one is refused with `TOO_MANY_STREAMS`.
 - A `heartbeat` message goes out every 15 seconds. (It is a real message, because a page cannot see the comments that such streams usually use.) At each one the server also checks that the person is still signed in. After 35 seconds without one, the screen shows "Local Server Unreachable", using the front end's `netState` (`UI/suite/live.ts`).
 - Browsers limit open connections to one address over HTTP/1.1, so one tab holds the stream and shares it with the others.
+- `GET /v1/live/tablet` is the same stream for a signing tablet (10.5). It hears only the events of its own desk, and ends at once when the tablet is unpaired.
 - The Android app uses the same stream while open. A notice to a closed phone needs a cloud push and so the internet. A task is therefore always in the app's list, never only in a push message.
 
 ---
@@ -1033,7 +1034,7 @@ I am not a lawyer. A Nigerian lawyer should confirm this table.
 | People may see, correct, take or erase their data. | Export and erase per guest. Erasing blanks the person but keeps the bills. |
 | Keep it no longer than needed. | Dates per kind of data, below. |
 
-**Keeping data.** Hotels count as designated businesses under the money laundering law, which is said to require records for [at least five years](https://globallawexperts.com/news/a-guide-on-anti-money-laundering-counter-terrorism-finance-compliance-for-designated-non-financial-businesses-professions-in-nigeria), and police have told hotels in Abuja to [check IDs and keep guest records](https://guardian.ng/news/nigeria/metro/fct-police-order-hotels-service-apartment-operators-to-ensure-guests-identification/). So: ID number, registration card and signature for 5 years after departure; money records for 6 years by default, which the hotel can lengthen; door events 1 year; requests and messages 1 year. The night job deletes what is due and logs that it did. No ID photographs are stored, because no screen asks for one.
+**Keeping data.** Hotels count as designated businesses under the money laundering law, which is said to require records for [at least five years](https://globallawexperts.com/news/a-guide-on-anti-money-laundering-counter-terrorism-finance-compliance-for-designated-non-financial-businesses-professions-in-nigeria), and police have told hotels in Abuja to [check IDs and keep guest records](https://guardian.ng/news/nigeria/metro/fct-police-order-hotels-service-apartment-operators-to-ensure-guests-identification/). So: ID number, registration card and signature for 5 years after departure; money records for 6 years by default, which the hotel can lengthen; door events 1 year; requests and messages 1 year. The night job deletes what is due and logs that it did. **Erasing and the five-year deletion must include signed cards.** The guest's name, phone and drawing are on the signature's row, and a trigger refuses to change or delete the row of a stay. The part that builds erasure adds the one way past that trigger, and leaves the card's hash, method and times. Deleted rows are written over in the database file (`secure_delete`); older backups keep them until they are replaced. No ID photographs are stored, because no screen asks for one.
 
 ### 9.5 Private guest links
 
@@ -1114,9 +1115,9 @@ Gideon decided that a hotel may use an Android tablet or buy a signature pad, an
 
 ### 10.5 One design for every device
 
-The desk and server know only a **signing request**. Three small adapters fill it: `tablet`, `pad` (Wacom STU) and `thisScreen` (today's `SignaturePad`). The desk's setting picks the adapter when the request is made, and the request keeps that choice. Each returns strokes as points with position, time and, if known, pressure. The server draws the front end's 600×190 SVG path from them (`UI/suite/Signature.tsx`), so printing does not change.
+The desk and server know only a **signing request**. Three small adapters fill it: `tablet`, `pad` (Wacom STU) and `thisScreen` (today's `SignaturePad`). The desk says which one when it asks, normally the one of its setting, and the request keeps that choice. Each returns the front end's SVG path in its box of 600×190 (`UI/suite/Signature.tsx`), so printing does not change. Points with time and pressure, which a pad gives, come with Part 10c.
 
-**What differs is where the guest read the card**, and the record must say so. A tablet shows the whole card, so it reports the hash of what it showed. A small pad cannot. **With a pad, the guest always reads the card on the desk's screen:** it is turned to the guest, the desk presses "Guest has read this", and only then does the pad accept a signature. `shown_on` says "desk screen". The same holds for "this screen".
+**What differs is where the guest read the card**, and the record must say so. A tablet shows the whole card, so it reports the hash of what it showed. A small pad cannot. **With a pad, the guest always reads the card on the desk's screen:** it is turned to the guest, the desk presses "Guest has read this", and only then does the pad accept a signature. The method on the signature (10.6) therefore also says where the guest read the card.
 
 **What a pad needs on the desk's PC**
 
@@ -1130,8 +1131,9 @@ Nothing is paired: the pad belongs to the PC it is plugged into, and the strokes
 
 1. IT or a manager opens Devices, chooses the desk and presses "Pair a tablet". The server shows a QR code and an 8-character code, good for 5 minutes and one use.
 2. The tablet opens the server's `/sign` page, and scans or types it.
-3. The server gives the tablet a token that can do one job: show and return signing requests for that desk. It cannot open bookings, guests or bills.
+3. The server gives the tablet a token that can do one job: show and return signing requests for that desk. It cannot open bookings, guests or bills. The token is a cookie that no script can read, like the one that registers a desk, so the answer to the code holds only the names of the desk and the hotel. Ten wrong codes in a minute, from all devices together, stop the trying until the minute is over.
 4. The tablet may report its battery. The field is optional, because not every browser tells it; without it the desk shows nothing about the battery.
+   Pairing also signs out whoever was signed in on that browser, so that a guest never holds a tablet that opens staff screens. Each pairing gets a name, "Front desk 1 tablet", and after that "Front desk 1 tablet 2", because the one before keeps its name on the signatures it took.
 5. The tablet shows the hotel's name and "Desk 1". Android's screen pinning keeps guests on the page.
 
 ```mermaid
@@ -1159,8 +1161,8 @@ sequenceDiagram
   S-->>D: checked in
 ```
 
-- **Walk-ins.** A walk-in has no booking until the last button (`UI/suite/WalkInPage.tsx:72`), so the card is made for a **draft**: a random id and the details typed so far. `walkIn` sends the draft id, and the server checks that the card matches before it creates the booking. A draft not used within a day is deleted. The walk-in page has no signature step today; the front end adds one.
-- One open request per tablet. A second desk cannot take it over.
+- **Walk-ins.** A walk-in has no booking until the last button (`UI/suite/WalkInPage.tsx:72`), so `askToSign` takes the details typed so far, with the extras, and has no booking id. The price must be the exact one, and the details are kept only on the frozen card. The signature is the draft: `walkIn` sends its id, and the server checks that the card matches the booking it makes. A signature that no check-in used is deleted after a day. The walk-in page has no signature step today; the front end adds one.
+- One open request per desk. A second desk cannot take it over.
 - A request ends after 10 minutes, when the desk cancels, or when it is signed. The tablet then clears, so the next guest never sees the last one's details.
 - If the tablet has not been heard from for 35 seconds, the desk says so and offers "Sign on this screen" and "Sign on paper". **A tablet or a pad can never stop a check-in.**
 - If the tablet drops off the Wi-Fi, it keeps the strokes in memory and sends them again with the same key.
@@ -1170,39 +1172,41 @@ sequenceDiagram
 | Message | When, and what the server makes sure of |
 |---|---|
 | **Pair code** | For one desk, by IT or a manager. A new code ends the last. A wrong, used or late one is refused with the reason (`refused`). |
-| **Token** | The answer to the code (`paired`, with the desk's and the hotel's name). Pairing the desk again, or marking the tablet lost or retired on the Devices list, ends the old token: the old tablet hears `unpaired`, and a card open on it is cancelled. |
-| To the tablet: `ask` | A new card: request id, guest's name, and the frozen card. A pad gets no card, since its guest reads on the desk's screen. |
-| To the tablet: `clear`, `saved`, `unpaired` | Nothing to sign; the signature is kept; no longer paired with this desk. |
-| From the tablet: `here` | It is on, which card it shows, and the battery if known. The heartbeat asks for it. If it shows another card than the open one, or none, the server sends the right one again, or `clear`. |
-| From the tablet: `shown`, `signed` | The guest has the card; the guest agreed, with the drawing. |
+| **Token** | The answer to the code (`paired`, with the desk's and the hotel's name), as a cookie. Pairing the desk again, or marking the tablet lost or retired on the Devices list, ends the old token: the old tablet hears `unpaired`, and a card open on it is cancelled. |
+| To the tablet: `ask` | A live event tells it to read `signature/tablet`. The answer is the open card: request id, the frozen text and its hash. A pad gets no card, since its guest reads on the desk's screen. |
+| To the tablet: `clear`, `saved`, `unpaired` | The same read answers that there is no card; `submitSignature` was answered; the stream ends, and every request is refused with `NOT_PAIRED`. |
+| From the tablet: `here` | It is on, which card it shows, and the battery if known. It is the same read, sent again at each heartbeat, so the tablet always gets the card it should show, or none. This one read writes: when the tablet was last seen. As a command it would fill the audit log. |
+| From the tablet: `shown`, `signed` | `reportShown`: the guest has the card. `submitSignature`: the guest agreed, with the drawing and the hash of the card that was shown. |
 
 - **A request** has an id, the desk, the device and the frozen card. It is `sent`, then `reading`, then `signed`. The desk can cancel it until it is signed, a new one takes its place, and it ends by itself after 10 minutes. There is one for each desk; the front end has one in all, because it runs in one browser.
-- **`signed` is safe to receive twice.** The tablet sends it until it hears `saved`. The request's id is the key: the second time changes nothing and gets the same answer, also when the desk has finished with the request. The id stays on the saved signature (`signatures.request_id`, unique). A signature on the desk's own screen has no request and no id.
-- **Which desk a computer is** comes from its registration (`devices`); the front end takes the first desk until then. "Guests sign on" is a setting of that desk. "Tablet" needs a paired tablet, and "signature pad" a test signature first. If the tablet is lost or retired, the desk falls back to its own screen.
-- **The drawing** is one SVG path in a box of 600 by 190, with at least three joined points, and the server checks that it is nothing else. Points with time and pressure come later, and then the path is drawn from them.
-- The card shows the guest's ID number, so the server keeps the frozen card encrypted, like the number itself (9.3).
+- **`signed` is safe to receive twice.** The tablet sends it until it hears `saved`. The request's id is the key: the second time changes nothing and gets the same answer, also when the desk has finished with the request. The id stays on the saved signature (`signatures.request_id`, unique). A signature on the desk's own screen has a request too, so that the card is frozen before the guest reads it; only paper has none.
+- **Which desk a computer is** comes from its registration (`devices`); the front end takes the first desk until then. A computer that is not registered can use its own screen and paper. "Guests sign on" is a setting of that desk. "Tablet" needs a paired tablet, and "signature pad" a test signature first. If the tablet is lost or retired, the desk falls back to its own screen.
+- **The drawing** is one SVG path in a box of 600 by 190, with at least four different points, and the server checks that it is nothing else: only `M` and `L` with whole numbers, up to 60,000 characters. A point outside the box, where a finger slipped off, is put on its edge.
+- **The card shows only the last four figures of the ID number** (none of a number shorter than eight). The whole number stays in the guest's record. Nobody needs it on the paper or the tablet, and a card may lie on a desk. **This is our choice and Gideon may change it**; one line in `frontOffice/card.ts` decides it. The card still holds the guest's details, so the server keeps it encrypted, like the number itself (9.3). It also holds a random text, because the hash is not secret, and without it the card's content could be found by guessing. Reading a signed card again is a command, `showCard`, so that the audit log says who looked.
 - The real link to a Wacom pad stays in Part 10c.
 
 ### 10.6 The evidence record
 
 **A fault to fix first.** Today the registration card is built again from live records whenever it is printed (`UI/mock/papers.ts:116`). If the rate or terms change, the old signature then appears under words the guest never saw. It also shows "Paid so far" and "Left to pay", but the guest signs at step 4 and pays at step 5.
 
-**Decision.** The card is frozen when the guest is asked to sign, and every later print uses the frozen copy. The signed part holds the guest's details, room, nights, nightly rate, agreed total and terms. Payments print below it, marked as added after signing.
+**Decision.** The card is frozen when the guest is asked to sign, and every later print uses the frozen copy. The signed part holds the guest's details, room, nights, nightly rate, agreed total, the time to leave (later when a late check-out was ordered) and terms. Payments print below it, marked as added after signing.
 
-`signed_documents`: the exact text as sent, template version, language, SHA-256 hash. Never edited.
+**Where it is.** On the signature's own row: the exact text as sent, encrypted, and its SHA-256 hash. The text holds the template version and the terms. There is no separate table of documents, because a card belongs to one signature. The database itself refuses to change a signature, and to delete one that belongs to a stay. What the guest signs on paper is frozen at check-in.
 
 | Field of `signatures` | Meaning |
 |---|---|
-| Who | Guest, and name as typed; the staff member signed in at the desk; the ID type seen |
-| What | The document and its hash; `shown_on`; and the hash that screen reported |
-| When | Asked, shown, first stroke, agreed, received (server clock) |
-| Where | Desk, device, network address, method ("tablet", "pad", "this screen" or "paper"), pad model where there is one, browser version |
-| The mark | Strokes and the SVG path. **Empty when the guest signs the printed card**: method "paper", the time, and who took it. |
-| Consent | The exact sentence above the button |
+| Who | Guest's name as typed and the ID seen, on the card; the staff member who asked |
+| What | The card and its hash. The screen sends the hash of the card it showed, and another one is refused. |
+| When | Asked, shown (empty if the tablet did not say), received (server clock) |
+| Where | Desk and tablet by name, method ("tablet", "pad", "this screen" or "paper"); from Part 10c the pad model |
+| The mark | The SVG path; from Part 10c also a pad's strokes. **Empty when the guest signs the printed card**: method "paper", the time, and who took it. |
+| Consent | The button's words, "I agree and sign", belong to the card's template version |
 
-The record's hash goes into the chained audit log, whose last hash goes to central each night. That is the proof that it was not changed later.
+The network address and browser version are not kept: in the hotel's own network they prove nothing that the desk and the tablet do not.
 
-If the room, rate, nights or terms change before check-in ends, the server answers `SIGNATURE_STALE` and the guest signs again. A change after check-in leaves the old card alone and adds a dated note. The strokes are kept for proof only. The system never uses them to recognise a person, which could make them biometric data under the Act.
+The hashes of the card and the drawing go into the chained audit log, whose last hash goes to central each night. That is the proof that it was not changed later.
+
+If the room, rate, nights or terms change before check-in ends, the server answers `SIGNATURE_STALE` and the guest signs again. The same goes for the guest's name, phone and ID, the number of people, and the hotel's terms, since they are on the card. A change after check-in leaves the old card alone; `showCard` gives the room, departure, time to leave and price as they are now, to print below it. The price is that of everything charged to the stay, so a dinner shows there too. The booking itself says how the guest signed, so the desk knows when to look for a paper. The strokes are kept for proof only. The system never uses them to recognise a person, which could make them biometric data under the Act.
 
 ---
 
@@ -1341,7 +1345,7 @@ Each letter is one pull request, and in Parts 13 to 25 the server and front end 
 | **7. Bills and approvals** | S | (a) Ledger, tax, payments, receipts, invoices, bill to company or group (creates `accounts`), and the late fee of a group that pays. (b) Discounts, voids, refunds, approvals; an approver decides on their own signed-in screen, never with a password at another desk (PRD A1); **one person must not become two approvers** through an account they made or whose password they reset, so the server compares who created or reset each approver's account | Random mixes always balance. Check-in total equals final total. A failed approval is still recorded as "too late". Nobody approves their own. |
 | **8. Stay and the day** | S | (a) Check in, walk in, check out, move, extend, leave early; room state; ID numbers; keys with a pretend lock, which Part 18 replaces. (b) **`closeDay`**: move the date, run `extendClosures` in the same transaction (otherwise a room whose closure has run over could be on sale for up to an hour after an early close), post nights, write the day's journal, blockers, hotel day, several missed days; the clock check (4.4), which guards everything that runs by time | A simulated week with arrivals, stays, early leavers and two missed days ends with the right bills. At 7 a.m. with yesterday open, today's guests check in and out. A guest leaving at 5 a.m. on the due day pays for the night slept and no fee. The day's journal balances. Killing the server at any step leaves all or nothing. With the clock two years ahead or a day back, nothing is released, removed, charged or extended, and the hotel works on. |
 | **9. Front desk live** | F (a), S (b) | (a) Front Office, Reservations, room board and a plain "Close the day" page: async, then on the server. (b) Load test and fixes | Two browsers sell the last room in Playwright and one is told no. 40 desks: 95% of commands under 100 ms. |
-| **10. Signature** | S (a, c), F (b) | (a) The setting for each desk, which desk a computer is, pairing, requests and their messages (10.5), frozen documents, walk-in drafts, signing on this screen and on paper. (b) **The screens are built** in Nexura-UI (pull request 186): the tablet's page, the desk's side and the setting, with two windows of one browser talking to each other. What is left is to put the live events in the place of `openLink` in `signLink.ts`. (c) The signature pad: a trial of SigCaptX first, then the adapter, its permission and the test signature | (a, b) Signed with a real pen on the bought tablet. A changed rate makes the signature stale. A card printed a week later matches its hash. A desk changed from one device to another keeps and prints its old signatures. (c) **Signed on a real pad on a Windows desk, with the internet off**, after the card was read on the desk's screen. With the pad unplugged, the guest still checks in. The tablet does not wait for (c). |
+| **10. Signature** | S (a, c), F (b) | (a) The setting for each desk, which desk a computer is, pairing, requests and their messages (10.5), frozen cards, walk-ins, signing on this screen and on paper. (b) **The screens are built** in Nexura-UI (pull request 186): the tablet's page, the desk's side and the setting, with two windows of one browser talking to each other. What is left is to put the live events in the place of `openLink` in `signLink.ts`. (c) The signature pad: a trial of SigCaptX first, then the adapter, its permission and the test signature | (a, b) Signed with a real pen on the bought tablet. A changed rate makes the signature stale. A card printed a week later matches its hash. A desk changed from one device to another keeps and prints its old signatures. (c) **Signed on a real pad on a Windows desk, with the internet off**, after the card was read on the desk's screen. With the pad unplugged, the guest still checks in. The tablet does not wait for (c). |
 | **11. Windows** | S | (a) Installer, service, disk test, upgrade with way back; it switches the PC's sleep off (4.4). (b) Backup and restore | On a clean Windows PC, no typing of commands. **The plug pulled 20 times during use: nothing confirmed is lost.** Restore on a second PC from an old backup with only the rescue code; no invoice number repeats. **Still unproven, to test here:** that on Windows only the service's account can read `hotel.key`. CI runs on Windows, but only in its own temporary folder, so it can't show this; the test of the file's rights is skipped there. |
 | **12. Finance** | S (a), F (b) | Accounts, write-offs, withholding, invoices, credit notes, journal, export; screens | The journal balances for a simulated month with deposits, a group and a company. |
 | **13. Housekeeping and guests** | S, F | Assignment, inspection, rush, requests, wake-ups, guest links; entering a Do not disturb room (plan below) | The cleaner cannot inspect their own room. Nobody decides or reviews an entry they took part in, an unused approval ends after 30 minutes, and a saved finding can't be changed. Links tried on real phones with mobile data and with Private DNS on. |
@@ -1448,10 +1452,10 @@ Files are in `UI/mock/` unless marked. "Settings" is one table of named, checked
 | `approvals` LIST, APPROVERS, NAMED | `approvals`, `department_approvers`, and `reductions` for what was taken off a stay | 7 |
 | `finance` ACCOUNTS, RECEIPTS, DAYS; `settle` | `accounts`, `account_receipts`, `business_days` | 7, 8, 12 |
 | `ledgerExport` ACCOUNTS, HISTORY | `gl_accounts`, `journal_lines`, `journal_exports` | 8, 12 |
-| `invoices`, `papers`, `printTemplates` | `documents` (as issued), `invoice_entries`, `number_gaps`, `signed_documents`, settings | 7, 10, 12 |
+| `invoices`, `papers`, `printTemplates` | `documents` (as issued), `invoice_entries`, `number_gaps`, `signatures` (with the card as signed), settings | 7, 10, 12 |
 | `payables` PAID, GUARD_BILLS | `supplier_bills`, `supplier_payments` | 14, 19b |
 | `securityRoster` STANDS, ASKS, TOLD; `securityLog` LINES; `guardCompany` SET; `guards` LINES, SENT, ASKED | `roster_places`, `cannot_come`, `security_log`, `guard_companies`, `guard_shifts`, `guard_months`; who was asked to send a guard is a line in the log | 19b |
-| `signing` DESKS | `devices.signs_on`, `pairings`; the open requests are `sign_requests` | 10 |
+| `signing` DESKS | `sign_desks` (the setting and the pair code), `sign_tablets`; the open requests are `sign_requests` | 10 |
 | `housekeeping` SEEN, CHECKLIST, INSPECTIONS, FOUND_ITEMS | `room_cleaning` (8), `hk_tasks`, `checklists`, `inspections`, `inspection_items`, `found_items` | 8, 13 |
 | `roomEntry` LIST | `room_entries` | 13 |
 | `roomSignals` RUSHES, DND_SINCE, CHECKS, TOLD | `rushes`, `dnd`, `welfare_checks`; closures → `room_closures`, `closed_nights` | 5, 13 |
@@ -1476,7 +1480,7 @@ Files are in `UI/mock/` unless marked. "Settings" is one table of named, checked
 | `doors` EVENTS, SEEN; `staffKeys` KEYS, LOG | `locks`, `door_events`, `unlock_requests`, `staff_keys`, `staff_key_events` | 18 |
 | `messages`, `announcements` | `threads`, `messages`, `announcements`, `announcement_reads` | 21 |
 | `notify` TABLE; `inbox` | `notice_routes`, `notices` | 13, 21 |
-| `devices` DEVICES; `hotelPrefs` SYNC, PRINTERS, PREFS | `devices` (a desk's row has `signs_on`: tablet, pad or this screen, with history), `pairings` (tablets only), `printers`, `user_preferences`, settings | 3, 22 |
+| `devices` DEVICES; `hotelPrefs` SYNC, PRINTERS, PREFS | `devices`, `sign_desks` (where its guests sign; the history is in the audit log), `sign_tablets`, `printers`, `user_preferences`, settings | 3, 22 |
 | `deptSetup` KEPT, `UI/departments` chosen, `settings` LOG | `departments`, settings with history | 3, 22 |
 | `system` SERVER, BACKUPS; `errors` LOG; `activity` | `backups`, `error_log`, a view of `audit_log` | 11, 22 |
 | `portalExtensions` | Tables at central | 23, 24 |

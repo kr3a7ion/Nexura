@@ -8,6 +8,8 @@ import { billMoney } from "../../finance/public.ts";
 import { recordGuest } from "../../guests/public.ts";
 import { quoteStay } from "../../property/public.ts";
 import { addBookingNote, depositDue, findBooking, mustCost, mustFitIn, placeBooking } from "../../reservations/public.ts";
+import { useSignature } from "../../signature/public.ts";
+import { cardOf } from "../card.ts";
 import { letIn, payAtDesk } from "../lettingIn.ts";
 import { nightsInType, saveRates } from "../prices.ts";
 import { getBooking, mustBeCurrent, mustBeReady } from "../stays.ts";
@@ -48,6 +50,7 @@ const checkIn = handle(contract.checkIn, (input, context) => {
   if (dueKobo > 0) {
     throw refuse("DEPOSIT_DUE", `The guest still pays ${formatNaira(dueKobo)} before getting keys.`, { field: "payments", details: { dueKobo } });
   }
+  useSignature(context, bookingId, input.signature, cardOf(db, { ...after, ...input }));
   return { version: after.version, ...receipt };
 });
 
@@ -58,8 +61,9 @@ const walkIn = handle(contract.walkIn, (input, context) => {
   mustBeReady(context, roomId);
   const quote = quoteStay(db, { ratePlanId, roomTypeId, from: arrival, nights });
   const booked = placeBooking(context, { ...input, arrival, rooms: [{ roomId, from: arrival }], source: "Walk-in", eta: "", deposit: null }, quote, null);
-  const { version } = letIn(context, findBooking(db, booked.bookingId)!, input);
-  return { ...booked, version, ...payAtDesk(context, booked.bookingId, input.payments) };
+  const stay = letIn(context, findBooking(db, booked.bookingId)!, input);
+  useSignature(context, stay.id, input.signature, cardOf(db, { ...input, arrival, departure: stay.departure, leavesBy: stay.leavesBy, nights: stay.nights }));
+  return { ...booked, version: stay.version, ...payAtDesk(context, stay.id, input.payments) };
 });
 
 export const arrivingHandlers = [checkIn, walkIn];

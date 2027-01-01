@@ -99,7 +99,7 @@ test("a person hears only the topics they may open, and nothing about unknown on
 
 test("a stream ends when its person is no longer signed in, without telling them of the next change", async () => {
   let signedIn = true;
-  const access = () => ({ identify: () => (signedIn ? manager : null), deviceOf: () => null });
+  const access = () => ({ identify: () => (signedIn ? manager : null), deviceOf: () => null, tabletOf: () => null });
   const server = await startTestServer(tempDir(), { ...testParts, access, heartbeatMs: 50 });
   const stream = await listen(server);
   await stream.next();
@@ -114,7 +114,7 @@ test("a stream ends when its person is no longer signed in, without telling them
 test("an error while serving a stream ends that stream, not the server, and not the command", async () => {
   let broken = false;
   const access = () => ({
-    deviceOf: () => null,
+    deviceOf: () => null, tabletOf: () => null,
     identify: (req: { headers: Record<string, unknown> }) => {
       if (broken && req.headers["x-test-person"] === "cleaner") throw new Error("broken");
       return manager;

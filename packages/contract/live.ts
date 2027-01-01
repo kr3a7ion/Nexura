@@ -15,6 +15,8 @@ export const TOPICS: Readonly<Record<string, Audience>> = {
   // Types and rooms, and how clean each room is.
   rooms: "everyone",
   keys: KEY_SCREENS,
+  // Cards that wait for a signature, and the tablets of the desks. The id is the desk's. No names.
+  signing: ["check-in", "walk-in", "device-management"],
   rates: ["rate-management", "rate-calendar", "new-reservation", "walk-in", "check-in", "group-bookings", "waitlist", "reservation-grid", "room-types"],
   // Bookings, groups, the waiting list and closed rooms, so also the counts of free rooms. A screen loads counts again when the working day changes.
   nights: [
@@ -41,6 +43,9 @@ export const TOPICS: Readonly<Record<string, Audience>> = {
  * - "heartbeat": every 15 seconds. After 35 seconds without one, the server is out of reach.
  *
  * The stream ends when the person is no longer signed in. A person has at most ten at once.
+ *
+ * GET /v1/live/tablet is the same for a paired tablet, without "access". It hears only the changes
+ * of its own desk, and ends when the tablet is unpaired.
  */
 export const LiveChange = z.object({
   epoch: z.string(),

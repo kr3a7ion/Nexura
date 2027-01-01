@@ -1,4 +1,5 @@
 // A new booking, from any screen that makes one.
+import type { Extra as ExtraForSale } from "@hms/contract/settings/hotel";
 import crypto from "node:crypto";
 import { formatNaira, type Kobo } from "@hms/contract/money";
 import type { NEW_BOOKING_REFUSALS, NewBooking } from "@hms/contract/reservations/bookings";
@@ -38,6 +39,14 @@ export function mustCost({ refuse }: Pick<Refusing<"PRICE_CHANGED">, "refuse">, 
   throw refuse("PRICE_CHANGED", `The stay now costs ${formatNaira(totalKobo)}. Tell the guest first.`, { details: { totalKobo } });
 }
 
+/** The extras a guest chose, from the hotel's list. */
+export const findExtras = ({ refuse }: Pick<Refusing<"NO_SUCH_EXTRA">, "refuse">, forSale: readonly ExtraForSale[], names: readonly string[]): ExtraForSale[] =>
+  names.map((name) => {
+    const extra = forSale.find((each) => each.name === name);
+    if (!extra) throw refuse("NO_SUCH_EXTRA", `${name} is no longer on the list of extras.`, { field: "extras" });
+    return extra;
+  });
+
 /** Says which room a night is in, from a list the desk sent. Each room must be of the type booked. */
 export function roomFinder({ db, refuse }: Refusing<"NO_SUCH_ROOM" | "WRONG_ROOM_TYPE" | "ROOM_FOR_EACH_NIGHT">, rooms: Rooms, roomTypeId: string) {
   for (const { roomId } of rooms) {
@@ -64,11 +73,7 @@ export function placeBooking(context: Context<typeof NEW_BOOKING_REFUSALS>, inpu
   const hotel = mustBeSetUp(context);
   mustFitIn(context, roomTypeId, input);
   if (quote.problem) throw refuse("NOT_FOR_SALE", quote.problem);
-  const extras = input.extras.map((name) => {
-    const extra = hotel.extras.find((each) => each.name === name);
-    if (!extra) throw refuse("NO_SUCH_EXTRA", `${name} is no longer on the list of extras.`, { field: "extras" });
-    return extra;
-  });
+  const extras = findExtras(context, hotel.extras, input.extras);
   const roomOn = roomFinder(context, rooms, roomTypeId);
 
   const guestId = recordGuest(context, input.guestId, input.guest, input.isVip);

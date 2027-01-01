@@ -39,6 +39,13 @@ export function endSessionsOn(db: Db, deviceId: string): void {
   db.prepare("DELETE FROM sessions WHERE device_id = ?").run(deviceId);
 }
 
+/** Signs out whoever is signed in on this browser. */
+export function endSession({ db, sessionId, setCookie }: Pick<Context, "db" | "sessionId" | "setCookie">): void {
+  if (sessionId === null) return;
+  db.prepare("DELETE FROM sessions WHERE id = ?").run(sessionId);
+  setCookie(SESSION_COOKIE, null);
+}
+
 /** Ends a person's sessions, all or all but one. Their live streams end when the command is saved. */
 export function endSessions(db: Db, personId: string, except = ""): void {
   db.prepare("DELETE FROM sessions WHERE person_id = ? AND id <> ?").run(personId, except);

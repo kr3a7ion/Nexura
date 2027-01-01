@@ -43,7 +43,7 @@ export async function openForStays(creditLimitKobo?: number) {
     const totalKobo = offer?.totalKobo ?? before;
     const dueKobo = own(bookingId).dueKobo + totalKobo - before;
     return {
-      bookingId, version, guest: GUEST, adults, children, roomId, idCard: ID_CARD, totalKobo,
+      bookingId, version, guest: GUEST, adults, children, roomId, idCard: ID_CARD, signature: "paper", totalKobo,
       payments: dueKobo > 0 ? [{ amountKobo: dueKobo, method: "cash" }] : [], ...choices,
     };
   }
@@ -56,7 +56,7 @@ export async function openForStays(creditLimitKobo?: number) {
     return bookingId;
   };
   const walkingIn = ({ room = "101", nights = 1, ...choices }: Record<string, any> = {}) => {
-    const input = { guest: GUEST, roomTypeId: standard, ratePlanId: plan, nights, adults: 1, roomId: roomIds[room], idCard: ID_CARD, ...choices };
+    const input = { guest: GUEST, roomTypeId: standard, ratePlanId: plan, nights, adults: 1, extras: [] as string[], roomId: roomIds[room], idCard: ID_CARD, signature: "paper", ...choices };
     const { workingDay } = read("frontOffice.today", {});
     const { totalKobo } = read("property.quote", { ratePlanId: plan, roomTypeId: input.roomTypeId, from: workingDay, nights });
     return { totalKobo, payments: [{ amountKobo: totalKobo, method: "cash" }], ...input };

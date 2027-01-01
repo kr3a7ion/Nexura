@@ -2,7 +2,7 @@ import type { GuestContact } from "@hms/contract/guests/guests";
 import type { Context } from "../../runner/handler.ts";
 import { addNote, changeGuest, findSamePerson, getGuest, makeGuest, nameKey, phoneKey, removeGuest, type Details, type Guest } from "./guests.ts";
 
-export { recordIdCard } from "./idCards.ts";
+export { lastFourOf, recordIdCard } from "./idCards.ts";
 export { nameKey, phonePart } from "./guests.ts";
 
 /** Everything a person wrote down, without what was left empty. */

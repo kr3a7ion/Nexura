@@ -129,7 +129,7 @@ test("door codes and ID numbers are in no log, job, event, answer or message to 
   const room = read("frontOffice.rooms", {}).items.find(({ number }: any) => number === "102");
   const { bookingId } = await desk.do("frontOffice.walkIn", {
     guest: { name: "Musa Bello", phone: "0803 999 1111" }, roomTypeId: type.id, ratePlanId: plan.id, nights: 1, adults: 1, totalKobo,
-    roomId: room.roomId, idCard: { ...ID_CARD, number: "90909090909" },
+    roomId: room.roomId, idCard: { ...ID_CARD, number: "90909090909" }, signature: "paper",
   });
   const key = read("security.keys", { bookingId }).items.find(({ kind }: any) => kind === "code");
   const { code } = await desk.do("security.showCode", { keyId: key.id });

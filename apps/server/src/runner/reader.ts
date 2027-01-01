@@ -2,7 +2,7 @@ import type { Read } from "@hms/contract/read";
 import type { z } from "zod";
 import type { Clock } from "../kernel/clock.ts";
 import type { Db } from "../kernel/db.ts";
-import type { Identity } from "./access.ts";
+import type { Identity, TabletIdentity } from "./access.ts";
 
 export interface ReadContext {
   db: Db;
@@ -11,6 +11,8 @@ export interface ReadContext {
   epoch: string;
   /** Reading it in a public read is a fault, because nobody has signed in. */
   readonly person: Identity;
+  /** Only in a read for tablets. */
+  readonly tablet: TabletIdentity;
 }
 
 /** A read and the code that answers it. */

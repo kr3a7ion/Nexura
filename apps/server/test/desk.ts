@@ -12,7 +12,7 @@ const { handlers, readers } = createParts();
 /** Someone who sends commands straight to the code that carries them out. `role` counts only where that code asks for it. */
 export function atDesk(db: Db, personId: string, role: Role = "MGT") {
   const context = {
-    db, clock: sureClock, person: { personId, role } as never, deviceId: null, changed: () => {}, addJob: () => {}, actAs: () => {}, setCookie: () => {},
+    db, clock: sureClock, person: { personId, role } as never, tablet: null as never, sessionId: null, deviceId: null, changed: () => {}, addJob: () => {}, actAs: () => {}, setCookie: () => {},
     refuse: (code: string, message: string, extra?: { details?: unknown }) => new Refused(code, message, extra?.details) as never,
   };
   /** Does it, or throws Refused and changes nothing. */

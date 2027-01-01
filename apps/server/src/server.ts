@@ -67,6 +67,7 @@ async function listen(db: Db, config: Config, log: Logger, parts: Parts): Promis
   addCommandRoutes(api, handlers, access, { db, clock, epoch, jobs, afterCommit });
   addReadRoutes(api, readers, access, { db, clock, epoch: epoch.id });
   api.get("/v1/live", live.route);
+  api.get("/v1/live/tablet", live.tabletRoute);
 
   const server = createApp({ db, log, version: packageJson.version, api }).listen(config.port, config.host);
   await once(server, "listening");

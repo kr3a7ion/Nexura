@@ -8,6 +8,7 @@ import { Id } from "../property/fields.ts";
 import { NEW_BOOKING_REFUSALS, NewBooking } from "../reservations/bookings.ts";
 import { KeyChoice } from "../security/keys.ts";
 import { ClockTime } from "../settings/hotel.ts";
+import { SIGNED_REFUSALS, SignedBy } from "../signature/signing.ts";
 
 const version = z.int().positive();
 const Kobo = z.int().min(0);
@@ -19,11 +20,12 @@ const LettingIn = {
   idCard: IdCard,
   payments: z.array(PaymentIn).max(5).default([]),
   keys: KeyChoice.prefault({}),
+  signature: SignedBy,
 };
 
 /** The room can't be given now. Its nights may be free. */
 const ROOM_NOW = { /** Someone is still in it. */ ROOM_OCCUPIED: 409, /** It is dirty, or being cleaned. */ ROOM_NOT_CLEAN: 409 } as const;
-const LET_IN_REFUSALS = { ...ROOM_NOW, ID_EXPIRED: 422, TOO_MANY_GUESTS: 422, PRICE_CHANGED: 409, TOO_MUCH: 422 } as const;
+const LET_IN_REFUSALS = { ...ROOM_NOW, ...SIGNED_REFUSALS, ID_EXPIRED: 422, TOO_MANY_GUESTS: 422, PRICE_CHANGED: 409, TOO_MUCH: 422 } as const;
 /** `details.current` is the booking now. */
 const STAY_REFUSALS = { NO_SUCH_BOOKING: 404, NOT_IN_HOUSE: 409, CHANGED: 409 } as const;
 

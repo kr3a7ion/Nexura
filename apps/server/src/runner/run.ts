@@ -8,7 +8,7 @@ import { businessDate } from "../kernel/businessDate.ts";
 import type { Clock } from "../kernel/clock.ts";
 import type { Db } from "../kernel/db.ts";
 import { immediateTransaction } from "../kernel/tx.ts";
-import { admit, type Identity } from "./access.ts";
+import { admit, type Identity, type TabletIdentity } from "./access.ts";
 import { addAuditLine } from "./audit.ts";
 import { saveChanges, type Change } from "./changes.ts";
 import type { Epoch } from "./epoch.ts";
@@ -19,6 +19,7 @@ import { refusal } from "./refusal.ts";
 export interface Call {
   /** Asked again when time has passed, because access may have been taken away. */
   identify: () => Identity | null;
+  findTablet: () => TabletIdentity | null;
   deviceId: string | null;
   input: unknown;
   key: string;
@@ -72,9 +73,10 @@ function repeat({ result, hasSecret }: Answer): Outcome {
 export async function runCommand(options: RunnerOptions, handler: Handler, call: Call): Promise<Outcome> {
   const { db, clock, epoch, jobs, afterCommit } = options;
   const { command, prepare, run } = handler;
-  const { key, requestId, deviceId } = call;
+  const { key, requestId } = call;
 
-  let person = admit(call.identify, command.screens);
+  let { person, tablet } = admit(call, command.screens);
+  const deviceId = tablet?.tabletId ?? call.deviceId;
   if (!/^[\w-]{8,64}$/.test(key) || !call.epoch) {
     throw refusal("INVALID_REQUEST", "This request has no usable key, or does not name the epoch.");
   }
@@ -82,7 +84,7 @@ export async function runCommand(options: RunnerOptions, handler: Handler, call:
   if (call.epoch !== epoch.id) {
     throw refusal("SERVER_RESTORED", "The hotel's records were restored. Check what is there before you try again.");
   }
-  const requestHash = hashRequest(command.name, person?.personId ?? null, input);
+  const requestHash = hashRequest(command.name, person?.personId ?? tablet?.tabletId ?? null, input);
   const origin = () => ({
     at: clock.now(), businessDate: businessDate(db), epoch: epoch.id, command: command.name, personId: person?.personId ?? null, deviceId, requestId,
   });
@@ -90,11 +92,11 @@ export async function runCommand(options: RunnerOptions, handler: Handler, call:
     db,
     now,
     clock,
+    sessionId: (person ?? call.identify())?.sessionId ?? null,
     deviceId,
-    get person() {
-      if (!person) throw new Error(`${command.name} is public, so it has no person.`);
-      return person;
-    },
+    // A handler that looks for somebody its command does not ask for finds null, and fails.
+    person: person!,
+    tablet: tablet!,
     refuse: (code, message, extra) => new AppError(command.refusals[code]!, code, message, extra),
   });
 
@@ -110,7 +112,7 @@ export async function runCommand(options: RunnerOptions, handler: Handler, call:
     const answer = findAnswer(db, key, requestHash);
     if (answer) return repeat(answer);
     prepared = await prepare(input, Object.assign(caller(clock.now()), { note }));
-    person = admit(call.identify, command.screens);
+    ({ person, tablet } = admit(call, command.screens));
   }
 
   function runOnce(): { result: object; cookies: Cookie[] } {

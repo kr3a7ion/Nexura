@@ -42,13 +42,13 @@ describe("who may call", () => {
   test("without signing in, only what is meant for it", async () => {
     const real = await startTestServer(tempDir(), quickParts);
     const open = [];
-    for (const { name } of quickParts.declared) {
+    for (const { name, screens } of quickParts.declared) {
       // The header that signs in to the other tests means nothing to the real server.
       const answer = await send(real, name, {}, { person: "manager" });
       if (answer.status === 400) open.push(name);
-      else refusedWith(answer, 401, "NOT_SIGNED_IN");
+      else refusedWith(answer, 401, screens === "tablet" ? "NOT_PAIRED" : "NOT_SIGNED_IN");
     }
-    assert.deepEqual(open.sort(), ["people.signIn", "people.useResetCode", "setup.createOwner"]);
+    assert.deepEqual(open.sort(), ["people.signIn", "people.useResetCode", "setup.createOwner", "signature.pairTablet"]);
     assert.equal((await fetch(`${real.url}/v1/live`, { headers: { "x-test-person": "manager" } })).status, 401);
   });
 

@@ -67,6 +67,7 @@ From the top folder:
 | `src/modules/property` | Room types, rooms, prices, tax and closed rooms |
 | `src/modules/reservations` | Bookings, groups and the waiting list; `endHolds.ts` releases and passes on what is over |
 | `src/modules/guests` | Guest profiles |
+| `src/modules/signature` | The registration card: which device guests sign on at each desk, paired tablets, cards that wait for a signature, and the signatures. What is on the card is in `src/modules/frontOffice/card.ts`. |
 | `src/modules/finance` | Bills of guests, groups and companies: charges, payments, receipts, invoices and company accounts. `entries.ts` is the only code that adds to a bill. `corrections.ts` and `refunds.ts` make one lower and give money back. `days.ts` says what stops a day from being closed, and adds up its journal. |
 | `src/modules/approvals` | Requests that need a second person's yes. A command becomes one with `approvable(...)`, and is listed in `src/parts.ts`. |
 | `src/parts.ts` | The list of all commands, reads, jobs and topics the server is made of |

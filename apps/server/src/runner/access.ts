@@ -19,11 +19,20 @@ export interface Identity {
   screens: ReadonlySet<string>;
 }
 
+/** A tablet that shows cards to sign. It is no person, and can do nothing else. */
+export interface TabletIdentity {
+  tabletId: string;
+  /** The desk it is paired with. */
+  deskId: string;
+}
+
 /** Finds who sent a request. Asked again for every command and live event, so a change works at once. */
 export interface Access {
   identify(request: IncomingMessage): Identity | null;
   /** The registered device a request comes from, also when nobody is signed in on it. */
   deviceOf(request: IncomingMessage): string | null;
+  /** The paired tablet a request comes from. */
+  tabletOf(request: IncomingMessage): TabletIdentity | null;
 }
 
 /** Something with no audience is for nobody. */
@@ -31,13 +40,26 @@ export function mayOpen(identity: Identity, audience: Audience | undefined): boo
   return audience === "everyone" || (audience?.some((screen) => identity.screens.has(screen)) ?? false);
 }
 
-/** Refuses whoever may not do this. The answer is null only for what needs no sign-in. */
-export function admit(identify: () => Identity | null, callers: Callers): Identity | null {
-  if (callers === "public") return null;
+/** Who was let in. */
+export interface Sender {
+  person: Identity | null;
+  tablet: TabletIdentity | null;
+}
+
+/** Refuses whoever may not do this. The answer has nobody in it only for what needs no sign-in. */
+export function admit({ identify, findTablet }: { identify: () => Identity | null; findTablet: () => TabletIdentity | null }, callers: Callers): Sender {
+  if (callers === "public") return { person: null, tablet: null };
+  if (callers === "tablet") {
+    const tablet = findTablet();
+    if (!tablet) throw refusal("NOT_PAIRED", "This tablet is not paired with a desk.");
+    return { person: null, tablet };
+  }
   const person = identify();
   if (!person) throw refusal("NOT_SIGNED_IN", "Sign in first.");
-  if (callers === "self") return person;
+  if (callers === "self") return { person, tablet: null };
   if (person.mustChange) throw refusal("MUST_CHANGE_PASSWORD", "Choose your own password first.");
   if (!mayOpen(person, callers)) throw refusal("NOT_ALLOWED", "Your account can't do this.");
-  return person;
+  return { person, tablet: null };
 }
+
+export const asker = (access: Access, request: IncomingMessage) => ({ identify: () => access.identify(request), findTablet: () => access.tabletOf(request) });

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import path from "node:path";
 import { test } from "vitest";
 import { openDatabase, type Db } from "../src/kernel/db.ts";
@@ -89,4 +90,14 @@ test("async work is refused, because it would run outside the transaction", () =
   assert.throws(() => immediateTransaction(db, async () => { db.exec("INSERT INTO t VALUES (1)"); }), /promise/);
   assert.equal(count(), 0);
   db.close();
+});
+
+test("what is deleted is gone from the file, and not only from the tables", () => {
+  const file = path.join(tempDir(), "hotel.db");
+  const db = openDatabase(file);
+  db.exec("CREATE TABLE cards (text TEXT); INSERT INTO cards VALUES ('a guest who left'), ('a guest who stays')");
+  db.exec("DELETE FROM cards WHERE text = 'a guest who left'");
+  db.close();
+  const onDisk = fs.readFileSync(file, "latin1");
+  assert.deepEqual([onDisk.includes("a guest who stays"), onDisk.includes("a guest who left")], [true, false]);
 });
