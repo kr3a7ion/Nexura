@@ -1,10 +1,10 @@
-# HadaDesk hotel server: blueprint
+# Q-Hive hotel server: blueprint
 
-Status: draft 3, agreed by architect and reviewer, 31 December 2026. Gideon settled the product name, HadaDesk, the same day.
+Status: draft 3, agreed by architect and reviewer, 31 December 2026. Gideon settled the product name, Q-Hive, the same day.
 
 This is a design. Gideon has seen it, and building has started with Part 1. The same day he decided that each desk may use a signing tablet or a signature pad (section 10.4).
 
-The software is called **HadaDesk**. Its old name, Nexura, is used by another hospitality business; it appears below only as part of an existing repository or path. Each hotel keeps its own name on its papers and screens. "The product" means HadaDesk. Section 3.3 explains how the name is kept in one place.
+The software is called **Q-Hive**. It was called HadaDesk for part of a day. The first name, Nexura, is used by another hospitality business; it appears below only as part of an existing repository or path. Each hotel keeps its own name on its papers and screens. "The product" means Q-Hive. Section 3.3 explains how the name is kept in one place.
 
 **How to read the references**
 
@@ -37,7 +37,7 @@ The software is called **HadaDesk**. Its old name, Nexura, is used by another ho
 
 | Subject | Decision |
 |---|---|
-| Name | HadaDesk, kept in one file. Everything inside the system has neutral names, so a name change never touches data. Search the trademark register before printing, buying or registering anything. |
+| Name | Q-Hive, kept in one file. Everything inside the system has neutral names, so a name change never touches data. Search the trademark register before printing, buying or registering anything. |
 | Old server | Build a new one. Move over the good parts: ledger, tax, document numbers, safe writing. Its picture of a hotel (one stock number, email sign-in, no groups or approvals) does not fit the new screens. |
 | Technology | Node.js 26 and SQLite in the hotel: nothing extra to install or look after. PostgreSQL at central. |
 | Front end | Moves into the same repository as the server, so the two cannot drift apart. |
@@ -274,7 +274,7 @@ The front end, hotel server, central and installer script all read this file at 
 | Before the first hotel | The same, plus the domain, the sign-in design and test installers. |
 | After hotels are installed | Screens, papers and the Windows display name change with the next version. **A hotel keeps the local name and certificate it was given at setup**, because changing them means visiting every desk and tablet. New hotels get the new ones. The old central address must keep answering until every hotel has been moved to the new one by a signed message. Old bills and signed cards keep the old name, as they must. |
 
-**Do not print, buy or register before a trademark search on HadaDesk:** the domain names; the company or trademark filing; the code-signing certificate, if it would carry the product name; the TTLock developer app, app store listing and tax service software registration; data agreements; printed recovery sheets, card holders, stationery and signs. Check the company registry, domains and app stores too.
+**Do not print, buy or register before a trademark search on Q-Hive:** the domain names; the company or trademark filing; the code-signing certificate, if it would carry the product name; the TTLock developer app, app store listing and tax service software registration; data agreements; printed recovery sheets, card holders, stationery and signs. Check the company registry, domains and app stores too.
 
 ---
 
