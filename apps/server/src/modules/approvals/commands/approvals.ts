@@ -19,6 +19,7 @@ function getRequest({ db, now, person, refuse }: Deciding, id: string): Request 
   const why = samePerson(db, request, person.personId, now);
   if (why) throw refuse("SAME_PERSON", why);
   if (request.status === "replaced") throw refuse("ALREADY_DECIDED", "This was asked again with something changed. Look at the new request.");
+  if (request.status === "withdrawn") throw refuse("ALREADY_DECIDED", "Nobody needs an answer to this any more.");
   if (request.status !== "waiting") throw refuse("ALREADY_DECIDED", "This request has already been decided.");
   return request;
 }
@@ -49,10 +50,10 @@ export function approvalHandlers(approvables: readonly Approvable[]): Handler[] 
     return null;
   }
 
-  const approve = handle(contract.approve, ({ approvalId }, context) => {
+  const approve = handle(contract.approve, ({ approvalId, note: said }, context) => {
     const problem = carryOut(context, getRequest(context, approvalId));
     const [status, note] = problem === null ? ["approved", ""] as const : ["too late", problem] as const;
-    closeRequest(context, approvalId, status, context.person.personId, note);
+    closeRequest(context, approvalId, status, context.person.personId, problem ?? said);
     return { status, note };
   });
 

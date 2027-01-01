@@ -9,12 +9,11 @@ import { Refused } from "../smallHotel.ts";
 const file = process.argv[2]!;
 const db = openDatabase(file);
 openHotelKey(db, path.dirname(file));
-const { run } = atDesk(db, "test");
 console.log("ready");
 readline.createInterface({ input: process.stdin }).on("line", (line) => {
-  const { name, input } = JSON.parse(line);
+  const { name, input, by = "test" } = JSON.parse(line);
   try {
-    console.log(JSON.stringify(run(name, input)));
+    console.log(JSON.stringify(atDesk(db, by).run(name, input)));
   } catch (err) {
     console.log(JSON.stringify({ refused: err instanceof Refused ? err.code : String(err) }));
   }

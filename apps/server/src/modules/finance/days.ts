@@ -22,7 +22,7 @@ export function blockersOf(db: Db, day: string): Blocker[] {
     look("departures", `
       SELECT b.id, 'room ' || r.number || ', ' || g.name AS label FROM bookings b JOIN guests g ON g.id = b.guest_id JOIN rooms r ON r.id = b.room_id
       WHERE b.status = 'in house' AND b.departure <= ? ORDER BY r.number`, day),
-    look("approvals", "SELECT id, number || ', ' || kind AS label FROM approvals WHERE status = 'waiting' AND asked_at < ? ORDER BY asked_at, number", closesFrom(day)),
+    look("approvals", "SELECT id, number || ', ' || kind AS label FROM approvals WHERE status = 'waiting' AND folio_id IS NOT NULL AND asked_at < ? ORDER BY asked_at, number", closesFrom(day)),
   ].filter(({ items }) => items.length > 0);
 }
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { commands } from "@hms/contract/commands";
-import { TOPICS } from "@hms/contract/live";
+import { TOPICS, TOPICS_WITHOUT_ID } from "@hms/contract/live";
 import { DEPARTMENT_IDS, DEPARTMENTS, homeOf, OPEN_TO_ALL, ROLE_CODES, SCREENS } from "@hms/contract/people/departments";
 import { reads } from "@hms/contract/reads";
 import { test } from "vitest";
@@ -37,6 +37,7 @@ const WIDER = {
 
 test("every command, read and topic is for screens that exist, or is on the short list of wider ones", () => {
   const all = [...commands, ...reads, ...Object.entries(TOPICS).map(([name, screens]) => ({ name, screens }))];
+  for (const screen of Object.values(TOPICS_WITHOUT_ID).flat()) assert.ok(SCREENS.includes(screen), screen);
   assert.ok(all.length > 25, "the lists were found");
   for (const { name, screens } of all) {
     if (typeof screens === "string") assert.equal(screens, WIDER[name], name);

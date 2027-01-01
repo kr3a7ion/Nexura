@@ -40,7 +40,7 @@ export const DEPARTMENTS = {
     screens: [
       "dashboard-mgmt", "reservation-grid", "new-reservation", "group-bookings", "waitlist", "rate-management",
       "reservation-search", "cancellation", "room-types", "rate-calendar", "availability-board", "check-in", "check-out",
-      "in-house-guests", "guest-requests", "arrivals", "departures", "guest-profiles", "room-assignment", "walk-in",
+      "in-house-guests", "guest-requests", "dnd-log", "arrivals", "departures", "guest-profiles", "room-assignment", "walk-in",
       "folio", "fault-reports", "fo-roster", "fo-handover", "fo-setup",
     ],
   },

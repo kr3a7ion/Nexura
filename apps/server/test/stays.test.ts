@@ -113,7 +113,7 @@ test("no room is given out dirty, being cleaned, closed or with someone in it", 
     assert.throws(() => checkIn(bookingId), { code });
     assert.throws(() => run("frontOffice.walkIn", walkingIn()), { code });
   };
-  for (const state of ["dirty", "cleaning"]) {
+  for (const state of ["dirty", "cleaning"] as const) {
     setCleaning("101", state);
     refused("ROOM_NOT_CLEAN");
     assert.equal(roomNow("101").state, state);
@@ -123,6 +123,9 @@ test("no room is given out dirty, being cleaned, closed or with someone in it", 
   refused("ROOM_CLOSED");
   assert.equal(roomNow("101").state, "closed");
   await owner.do("property.reopenRoom", { closureId });
+  // Nobody works in a room and leaves it clean.
+  refused("ROOM_NOT_CLEAN");
+  setCleaning("101", "clean");
   const inside = await inHouse();
   refused("ROOM_OCCUPIED");
   setCleaning("101", "dirty");

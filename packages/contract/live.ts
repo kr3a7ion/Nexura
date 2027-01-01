@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Audience } from "./command.ts";
 import { BILL_SCREENS } from "./finance/bills.ts";
 import { DAY_SCREENS } from "./finance/days.ts";
+import { ALERT_SCREENS } from "./housekeeping/doNotDisturb.ts";
 import { BACKUP_SCREENS } from "./it/backups.ts";
 import { BOOKING_SCREENS } from "./reservations/fields.ts";
 import { KEY_SCREENS } from "./security/keys.ts";
@@ -17,6 +18,8 @@ export const TOPICS: Readonly<Record<string, Audience>> = {
   backups: BACKUP_SCREENS,
   // Types and rooms, and how clean each room is.
   rooms: "everyone",
+  // Who has Do not disturb on, checks that are due, and going in. Managers hear again when nobody answers. No names and no bookings.
+  doNotDisturb: [...ALERT_SCREENS, "in-house-guests", "hk-board", "hk-tasks"],
   keys: KEY_SCREENS,
   // Cards that wait for a signature, and the tablets of the desks. The id is the desk's. No names.
   signing: ["check-in", "walk-in", "device-management"],
@@ -24,7 +27,7 @@ export const TOPICS: Readonly<Record<string, Audience>> = {
   // Bookings, groups, the waiting list and closed rooms, so also the counts of free rooms. A screen loads counts again when the working day changes.
   nights: [
     ...BOOKING_SCREENS, "availability-board", "rate-calendar", "group-bookings", "waitlist",
-    "dashboard-mgmt", "room-types", "rp-occupancy", "work-orders", "hk-board",
+    "dashboard-mgmt", "room-types", "rp-occupancy", "work-orders",
   ],
   guests: BOOKING_SCREENS,
   // Requests and answers. The event has no names or amounts, and each person reads only what is for them.
@@ -34,6 +37,9 @@ export const TOPICS: Readonly<Record<string, Audience>> = {
   // Closed days, the codes of the accounts, and what was exported.
   days: DAY_SCREENS,
 };
+
+/** Who only hears that something in the list changed, with an empty id. A cleaner's board shows who comes today, and no booking. */
+export const TOPICS_WITHOUT_ID: Readonly<Record<string, Audience>> = { nights: ["hk-board", "hk-tasks"] };
 
 /**
  * GET /v1/live is a stream of server-sent events. Each has an id, "<epoch>:<seq>". A screen
@@ -55,6 +61,7 @@ export const LiveChange = z.object({
   seq: z.int(),
   topic: z.string(),
   record: z.string(),
+  /** Empty for those in TOPICS_WITHOUT_ID. */
   id: z.string(),
   version: z.int(),
   /** Milliseconds since 1970. */

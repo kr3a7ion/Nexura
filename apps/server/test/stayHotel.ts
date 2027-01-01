@@ -83,8 +83,17 @@ export async function openForStays(creditLimitKobo?: number) {
   const codeOf = async (bookingId: string) =>
     (await front.do("security.showCode", { keyId: keysOf(bookingId).find(({ kind, endedAt }) => kind === "code" && !endedAt).id })).code as string;
   const roomNow = (room: string) => read("frontOffice.rooms", {}).items.find(({ number }: any) => number === room);
-  const setCleaning = (room: string, state: string) => run("housekeeping.setCleaning", { roomId: roomIds[room], state });
+  const cleaner = atDesk(server.db, frontId, "HK");
+  const version = (room: string) => read("housekeeping.rooms", {}).items.find(({ number }: any) => number === room).version;
+  const clean = (name: string, room: string, who = cleaner, input: object = {}) => who.run(`housekeeping.${name}`, { roomId: roomIds[room], version: version(room), ...input });
+  /** Takes the room through every state up to this one, as people would. */
+  const setCleaning = (room: string, state: "dirty" | "cleaning" | "clean" | "inspected") => {
+    clean("cleanAgain", room);
+    if (state !== "dirty") clean("startCleaning", room);
+    if (state === "clean" || state === "inspected") clean("finishCleaning", room);
+    if (state === "inspected") clean("inspectRoom", room, { run, read }, { failed: [] });
+  };
   return {
-    ...hotel, front, frontId, frontSignsIn, run, read, see, billOf, own, freeOf, arriving, checkIn, checkOut, inHouse, walkingIn, quoteOf, extend, leaveEarly, priceIn, moveTo, payAll, keysOf, codeOf, roomNow, setCleaning,
+    ...hotel, front, frontId, frontSignsIn, run, read, see, billOf, own, freeOf, arriving, checkIn, checkOut, inHouse, walkingIn, quoteOf, extend, leaveEarly, priceIn, moveTo, payAll, keysOf, codeOf, roomNow, setCleaning, clean,
   };
 }

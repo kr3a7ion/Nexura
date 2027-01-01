@@ -118,6 +118,34 @@ test("two years ahead or a day back while the server runs: nothing is removed, r
   await front.do("frontOffice.checkOut", { bookingId: checkIn.bookingId });
 });
 
+test("with a wrong clock no Do not disturb ends early, no check falls due and no approval to enter runs out, but real time counts", async () => {
+  const { db, pc, runJobs, front, owner, checkIn } = await openWithClock();
+  await front.do("frontOffice.checkIn", checkIn);
+  const { roomId } = checkIn;
+  const { now } = await clockOf(front);
+  await front.do("housekeeping.setDoNotDisturb", { roomId, isOn: true, until: now + 30 * HOUR });
+  db.prepare("UPDATE password_givers SET at = 0").run();
+  const { approvalId } = await front.do("housekeeping.askToEnter", { roomId, why: "no answer", reason: "Knocked three times" });
+  await owner.do("approvals.approve", { approvalId });
+  const look = () => db.prepare(`
+    SELECT (SELECT count(*) FROM do_not_disturb WHERE ended_at IS NULL) AS isOn, (SELECT count(*) FROM do_not_disturb WHERE ended_at IS NULL AND told_at IS NOT NULL) AS isTold, (SELECT ended_because FROM room_entries) AS ended`).get();
+  for (const wrong of [TWO_YEARS, -DAY]) {
+    pc.set(wrong);
+    pc.pass(10 * MINUTE);
+    await runJobs();
+    assert.deepEqual(look(), { isOn: 1, isTold: 0, ended: null }, `${wrong}`);
+  }
+  pc.pass(10 * MINUTE);
+  await runJobs();
+  assert.deepEqual(look(), { isOn: 1, isTold: 0, ended: "unused" });
+  pc.pass(23 * HOUR + 30 * MINUTE);
+  await runJobs();
+  assert.deepEqual(look(), { isOn: 1, isTold: 1, ended: "unused" });
+  pc.pass(6 * HOUR);
+  await runJobs();
+  assert.deepEqual(look(), { isOn: 0, isTold: 0, ended: "unused" });
+});
+
 test("a clock that is put right is believed at once, and a small correction is no doubt", async () => {
   const { db, pc, runJobs, owner, front, clerk } = await openWithClock();
   for (const small of [-9 * MINUTE, 0, 15 * HOUR]) {
@@ -255,7 +283,7 @@ test("after two weeks off, bookings and payments work, what needs the day waits,
 test("the commands that wait for a sure day", () => {
   assert.deepEqual(commands.filter(({ needsToday }) => needsToday).map(({ name }) => name).sort(), [
     "finance.closeDay", "frontOffice.checkIn", "frontOffice.checkOut", "frontOffice.extendStay", "frontOffice.leaveEarly", "frontOffice.moveRoom",
-    "frontOffice.setLateCheckout", "frontOffice.walkIn", "property.closeRoom", "property.reopenRoom", "reservations.cancelBooking",
+    "frontOffice.setLateCheckout", "frontOffice.walkIn", "housekeeping.requestRush", "property.closeRoom", "property.reopenRoom", "reservations.cancelBooking",
     "reservations.changeDates", "reservations.markNoShow", "reservations.offerRoom", "setup.setBusinessDate", "signature.askToSign",
   ]);
 });

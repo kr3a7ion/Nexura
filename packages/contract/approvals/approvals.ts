@@ -1,4 +1,5 @@
-// Money decisions that need a second person. Checking in and out never waits for one.
+// Decisions that need a second person: about money, and going into a room that is not to be disturbed. Checking in and out
+// never waits for one.
 import { z } from "zod";
 import { command } from "../command.ts";
 import { BILL_SCREENS } from "../finance/bills.ts";
@@ -7,9 +8,10 @@ import { PersonId, RoleCode } from "../people/fields.ts";
 import { Id } from "../property/fields.ts";
 import { NOTHING, read } from "../read.ts";
 
-export const APPROVAL_KINDS = ["rate", "discount", "void", "refund", "write-off", "tax withheld"] as const;
-/** "too late": someone said yes, but it could no longer be done. "replaced": the same was asked again before anyone decided. */
-export const APPROVAL_STATUSES = ["waiting", "approved", "declined", "too late", "replaced"] as const;
+export const APPROVAL_KINDS = ["rate", "discount", "void", "refund", "write-off", "tax withheld", "room entry"] as const;
+/** "too late": someone said yes, but it could no longer be done. "replaced": the same was asked again before anyone decided.
+ * "withdrawn": it is not needed any more. */
+export const APPROVAL_STATUSES = ["waiting", "approved", "declined", "too late", "replaced", "withdrawn"] as const;
 
 /** Whose requests somebody decides on. */
 export const APPROVAL_DEPARTMENTS = [
@@ -39,7 +41,7 @@ const DECIDING_REFUSALS = {
 export const approve = command({
   name: "approvals.approve",
   screens: "everyone",
-  input: z.strictObject({ approvalId: Id }),
+  input: z.strictObject({ approvalId: Id, /** For whoever asked. */ note: z.string().trim().max(200).default("") }),
   result: Decided,
   refusals: DECIDING_REFUSALS,
 });
@@ -84,10 +86,12 @@ export const approvers = read({
 
 const Approval = z.object({
   id: z.string(), number: z.string(),
-  kind: z.enum(APPROVAL_KINDS), status: z.enum(APPROVAL_STATUSES), department: Department,
-  folioId: z.string(), folioNumber: z.string(), payerName: z.string(),
+  kind: z.enum(APPROVAL_KINDS), status: z.enum(APPROVAL_STATUSES),
+  /** Null: only hotel managers decide. This and the next four are null for a room entry. */
+  department: Department.nullable(),
+  folioId: z.string().nullable(), folioNumber: z.string().nullable(), payerName: z.string().nullable(),
   /** With VAT. Of a rate: what all nights would come to. */
-  amountKobo: z.int(),
+  amountKobo: z.int().nullable(),
   /** What would happen, in words, and why. */
   detail: z.string(), reason: z.string(),
   askedBy: z.string(), askedAt: z.int(),
